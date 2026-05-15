@@ -2,7 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
 const { searchAll, findCheapest, cheapestByPlatform, getBestSellers, formatProductList } = require('./scrapers/index');
-const { generateImage, generateVideo } = require('./generators/media');
+const { generateImage, generateVideo, generateTutorialVideo } = require('./generators/media');
 
 const app = express();
 app.use(express.json());
@@ -66,20 +66,40 @@ const TOOLS = [
   },
   {
     name: 'generate_video',
-    description: 'Yapay zeka ile kısa video üretir. Ürün tanıtım videosu, reklam klibi, animasyon gibi içerikler için kullan. Kullanıcı "video yap", "klip oluştur", "animasyon", "tanıtım videosu" istediğinde kullan.',
+    description: 'Yapay zeka ile ürün tanıtım videosu, reklam klibi, animasyon üretir. Kullanıcı "video yap", "tanıtım videosu", "klip oluştur" dediğinde kullan.',
     input_schema: {
       type: 'object',
       properties: {
-        prompt: {
-          type: 'string',
-          description: 'Video içeriğinin detaylı açıklaması'
-        },
-        duration: {
-          type: 'number',
-          description: 'Video süresi saniye (5-300 arası, yani 5 saniyeden 5 dakikaya kadar). Uzun süreler için birden fazla klip üretilir. Varsayılan: 5'
-        }
+        prompt: { type: 'string', description: 'Video içeriğinin detaylı açıklaması' },
+        duration: { type: 'number', description: 'Saniye cinsinden süre (3-300, yani 5 dakikaya kadar). Varsayılan: 30' }
       },
       required: ['prompt']
+    }
+  },
+  {
+    name: 'generate_tutorial_video',
+    description: 'Adım adım tutorial/rehber videosu üretir. Kullanıcı "nasıl yapılır", "göster", "adımları anlat", "Amazon nasıl kullanılır", "Trendyol mağaza nasıl açılır" gibi şeyler sorduğunda kullan. Her adım için görsel + altyazı üretir, 5 dakikaya sığar.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        topic: { type: 'string', description: 'Tutorial konusu (örn: Amazon al-sat nasıl yapılır, Trendyol mağaza açma)' },
+        steps: {
+          type: 'array',
+          description: 'Tutorial adımları — sen oluşturursun, detaylı yaz',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', description: 'Adım başlığı (kısa, net)' },
+              description: { type: 'string', description: 'Bu adımda ne yapılacağı, nereye tıklanacağı, ne girilecek' },
+              action: { type: 'string', description: 'Eylem etiketi: Tıkla / Yaz / Seç / Gir / İzle vb' },
+              imagePrompt: { type: 'string', description: 'Bu adım için üretilecek görselin İngilizce promptu' }
+            },
+            required: ['title', 'description']
+          }
+        },
+        duration: { type: 'number', description: 'Toplam video süresi saniye (varsayılan: 300 = 5 dakika)' }
+      },
+      required: ['topic', 'steps']
     }
   }
 ];
@@ -152,27 +172,28 @@ async function executeTool(toolName, toolInput) {
 
     if (toolName === 'generate_image') {
       const { prompt, style = 'realistic', aspect = 'square' } = toolInput;
-      const dims = { square: [1024,1024], landscape: [1344,768], portrait: [768,1344] };
-      const [w, h] = dims[aspect] || dims.square;
 
       const styleHints = {
-        product: 'professional product photography, white background, studio lighting, commercial quality',
-        marketing: 'eye-catching marketing visual, vibrant colors, professional design, advertising',
-        illustration: 'digital illustration, artistic, colorful, detailed artwork',
-        logo: 'minimal logo design, clean, vector style, professional brand identity',
-        cinematic: 'cinematic shot, dramatic lighting, movie quality, epic composition',
-        realistic: 'photorealistic, high detail, sharp focus, professional quality'
+        product:      'professional product photography, white background, studio lighting, commercial quality',
+        marketing:    'eye-catching marketing banner, vibrant colors, professional advertising design',
+        illustration: 'digital illustration, artistic, colorful, detailed',
+        logo:         'minimal logo design, clean vector style, professional brand identity, white background',
+        cinematic:    'cinematic shot, dramatic lighting, movie quality, epic wide angle',
+        realistic:    'photorealistic, high detail, sharp focus, 4K professional quality',
       };
 
-      const finalPrompt = `${prompt}, ${styleHints[style] || styleHints.realistic}`;
-      const result = await generateImage(finalPrompt, { width: w, height: h });
-      return { ...result, style, aspect, type: 'image' };
+      const fullPrompt = `${prompt}, ${styleHints[style] || styleHints.realistic}`;
+      return await generateImage(fullPrompt, { aspect });
     }
 
     if (toolName === 'generate_video') {
-      const { prompt, duration = 5 } = toolInput;
-      const result = await generateVideo(prompt, { duration: Math.min(Math.max(duration || 5, 3), 300) });
-      return { ...result, type: 'video' };
+      const { prompt, duration = 30 } = toolInput;
+      return await generateVideo(prompt, { duration });
+    }
+
+    if (toolName === 'generate_tutorial_video') {
+      const { steps, duration = 300 } = toolInput;
+      return await generateTutorialVideo(steps, { duration });
     }
 
     return { success: false, message: 'Bilinmeyen araç' };
@@ -224,12 +245,14 @@ Yapay zeka görseli ve videosu üretebilirsin — FLUX ve video modeli entegre.
 **Ne zaman kullan:**
 - "Resim yap", "görsel oluştur", "fotoğraf çek", "tasarla" → generate_image
 - "Video yap", "klip oluştur", "animasyon", "tanıtım videosu" → generate_video
+- "Nasıl yapılır", "göster", "adımlarını göster", "nereye tıklayacağım", "tutorial" → generate_tutorial_video (MUTLAKA kullan, adımları kendin oluştur, detaylı yaz)
 
 **Ne üretebilirsin:**
 - 🖼️ Ürün fotoğrafı (beyaz fon, stüdyo kalitesi)
 - 🎨 Marketing banner / reklam görseli
 - 🏷️ Logo & marka tasarımı
-- 🎬 Ürün tanıtım videosu (5 saniyeden 5 dakikaya kadar — uzun videolar klip klip üretilir)
+- 🎬 Ürün tanıtım videosu (5 saniyeden 5 dakikaya kadar)
+- 📹 Adım adım TUTORIAL videosu — "Amazon'da nasıl satış yapılır?", "Trendyol mağaza nasıl açılır?" gibi sorulara her adım için görsel + altyazı içeren 5 dakikalık rehber video üretirsin. Kaç adıma tıklanacağını, ne yazılacağını, hangi butona basılacağını GÖSTERİRSİN.
 - 📱 Sosyal medya içeriği (kare, hikaye, reels boyutu)
 - 🛒 Amazon/Trendyol listing görseli
 - 🌟 İllüstrasyon & yaratıcı içerik
@@ -365,7 +388,9 @@ app.post('/api/chat', async (req, res) => {
             : block.name === 'generate_image'
             ? `🎨 Görsel üretiliyor — FLUX AI çalışıyor... (15-30 sn)`
             : block.name === 'generate_video'
-            ? `🎬 Video üretiliyor — süreye göre 30 sn ile birkaç dakika sürebilir...`
+            ? `🎬 Video frame'leri hazırlanıyor...`
+            : block.name === 'generate_tutorial_video'
+            ? `📹 Tutorial videosu hazırlanıyor — ${block.input.steps?.length || '?'} adım işleniyor...`
             : `📊 En çok satanlar yükleniyor...`;
           send({ type: 'tool_status', tool: block.name, status: statusMsg });
         }
@@ -381,12 +406,20 @@ app.post('/api/chat', async (req, res) => {
           toolUseBlocks.map(async (tb) => {
             const result = await executeTool(tb.name, tb.input);
 
-            // Medya sonuçlarını direkt SSE ile gönder (AI metni beklemeden göster)
-            if (result.success && result.type === 'image' && result.url) {
+            // Medya sonuçlarını direkt SSE ile gönder (AI yanıtından önce)
+            if (result.success && result.url && !result.frames) {
               send({ type: 'media', mediaType: 'image', url: result.url, label: tb.input.prompt });
             }
-            if (result.success && result.type === 'video' && result.url) {
-              send({ type: 'media', mediaType: 'video', url: result.url, label: tb.input.prompt, allSegments: result.allSegments });
+            if (result.success && result.frames) {
+              send({
+                type: 'media',
+                mediaType: result.type === 'tutorial' ? 'tutorial-video' : 'video-frames',
+                frames: result.frames,
+                totalDurationSec: result.totalDurationSec,
+                frameCount: result.frameCount,
+                frameDurationMs: result.frameDurationMs,
+                label: tb.input.topic || tb.input.prompt || '',
+              });
             }
 
             return {

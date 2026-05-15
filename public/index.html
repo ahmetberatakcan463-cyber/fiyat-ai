@@ -279,6 +279,47 @@
   .badge-win { background: var(--green); color: #001a0d; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 20px; vertical-align: middle; margin-left: 6px; }
   .badge-hot { background: var(--orange); color: #1a0800; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 20px; vertical-align: middle; margin-left: 6px; }
 
+  /* ── VIDEO PLAYER ── */
+  .ai-video-player {
+    background: #000;
+    border-radius: 13px 13px 0 0;
+    position: relative;
+    overflow: hidden;
+  }
+  .ai-video-player canvas { display: block; width: 100%; border-radius: 13px 13px 0 0; }
+  .video-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--surface3);
+  }
+  .vc-btn {
+    background: var(--accent);
+    border: none;
+    color: white;
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    transition: opacity 0.15s;
+  }
+  .vc-btn:hover { opacity: 0.8; }
+  .vc-progress { flex: 1; height: 4px; background: var(--border2); border-radius: 2px; overflow: hidden; cursor: pointer; }
+  .vc-bar { height: 100%; background: var(--accent); width: 0%; transition: width 0.3s linear; border-radius: 2px; }
+  .vc-time { font-size: 0.72rem; color: var(--text2); white-space: nowrap; }
+  .video-loading {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.85);
+    color: var(--text2);
+    font-size: 0.85rem;
+    gap: 12px;
+  }
+  .video-loading .vl-progress { width: 160px; height: 4px; background: var(--border2); border-radius: 2px; }
+  .video-loading .vl-bar { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s; }
+
   /* ── MEDYA KARTI ── */
   .media-card {
     margin-top: 12px;
@@ -652,7 +693,6 @@ async function sendMsg() {
 
           } else if (d.type === 'media') {
             removeTyping(); removeToolStatus();
-            // Medya kartını mevcut AI baloncuğuna ya da yeni balona ekle
             if (!aiBub) {
               const wrap = document.createElement('div');
               wrap.className = 'msg ai';
@@ -663,9 +703,8 @@ async function sendMsg() {
               wrap.appendChild(av); wrap.appendChild(aiBub);
               chatEl.appendChild(wrap);
             }
-            const card = renderMediaCard(d.url, d.mediaType, d.label || '', d.allSegments);
-            aiBub.appendChild(card);
-            scrollBot();
+            const card = renderMediaCard(d);
+            if (card) { aiBub.appendChild(card); scrollBot(); }
 
           } else if (d.type === 'done') {
             removeTyping(); removeToolStatus();
@@ -694,60 +733,303 @@ async function sendMsg() {
 </div>
 
 <script>
-// Medya kartı render
-function renderMediaCard(url, type, label, allSegments) {
+// ── Resim kartı ──
+function renderImageCard(url, label) {
+  const card = document.createElement('div');
+  card.className = 'media-card';
+  const img = document.createElement('img');
+  img.src = url; img.alt = label; img.loading = 'lazy';
+  img.onclick = () => { document.getElementById('lightbox-img').src = url; document.getElementById('lightbox').classList.add('active'); };
+  card.appendChild(img);
+  const footer = document.createElement('div');
+  footer.className = 'media-card-footer';
+  footer.innerHTML = `<span class="media-card-label">🎨 AI Görseli — FLUX</span><a href="${url}" target="_blank" class="media-download">⬇ İndir</a>`;
+  card.appendChild(footer);
+  return card;
+}
+
+// ── Frame animasyon video player ──
+function renderVideoFrames(frames, totalSec, label) {
   const card = document.createElement('div');
   card.className = 'media-card';
 
-  if (type === 'image') {
-    const img = document.createElement('img');
-    img.src = url;
-    img.alt = label;
-    img.loading = 'lazy';
-    img.onclick = () => {
-      document.getElementById('lightbox-img').src = url;
-      document.getElementById('lightbox').classList.add('active');
+  const playerWrap = document.createElement('div');
+  playerWrap.className = 'ai-video-player';
+  playerWrap.style.aspectRatio = '16/9';
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280; canvas.height = 720;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#111'; ctx.fillRect(0, 0, 1280, 720);
+
+  // Loading overlay
+  const loadingDiv = document.createElement('div');
+  loadingDiv.className = 'video-loading';
+  loadingDiv.innerHTML = `<span>🎬 Görseller yükleniyor...</span><div class="vl-progress"><div class="vl-bar" id="vl-bar-${Date.now()}"></div></div>`;
+  playerWrap.appendChild(canvas);
+  playerWrap.appendChild(loadingDiv);
+
+  const barId = loadingDiv.querySelector('[id^="vl-bar"]').id;
+
+  const controls = document.createElement('div');
+  controls.className = 'video-controls';
+  controls.innerHTML = `
+    <button class="vc-btn" id="vc-play">▶</button>
+    <div class="vc-progress"><div class="vc-bar" id="vc-bar"></div></div>
+    <span class="vc-time" id="vc-time">0:00 / ${fmtTime(totalSec)}</span>
+    <a class="media-download" href="${frames[0]?.url||''}" target="_blank">⬇</a>
+  `;
+
+  card.appendChild(playerWrap);
+  card.appendChild(controls);
+
+  // Preload all images
+  let loaded = 0;
+  const imgs = frames.map(f => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => {
+      loaded++;
+      const bar = document.getElementById(barId);
+      if (bar) bar.style.width = `${(loaded/frames.length)*100}%`;
+      if (loaded === frames.length) {
+        loadingDiv.remove();
+        drawFrame(0);
+      }
     };
-    card.appendChild(img);
-  } else {
-    const vid = document.createElement('video');
-    vid.src = url;
-    vid.controls = true;
-    vid.autoplay = false;
-    vid.loop = false;
-    vid.style.maxHeight = '360px';
-    card.appendChild(vid);
+    im.onerror = () => { loaded++; };
+    im.src = f.url;
+    return im;
+  });
+
+  let currentFrame = 0, playing = false, timer = null;
+  const playBtn = controls.querySelector('#vc-play');
+  const progressBar = controls.querySelector('#vc-bar');
+  const timeEl = controls.querySelector('#vc-time');
+
+  function drawFrame(idx) {
+    if (idx >= imgs.length) return;
+    currentFrame = idx;
+    const im = imgs[idx];
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1280, 720);
+    if (im.complete && im.naturalWidth) ctx.drawImage(im, 0, 0, 1280, 720);
+    const pct = (idx / (frames.length - 1)) * 100;
+    progressBar.style.width = pct + '%';
+    const elapsed = Math.round(idx * (totalSec / frames.length));
+    timeEl.textContent = `${fmtTime(elapsed)} / ${fmtTime(totalSec)}`;
   }
 
-  const footer = document.createElement('div');
-  footer.className = 'media-card-footer';
-
-  const lbl = document.createElement('span');
-  lbl.className = 'media-card-label';
-  lbl.textContent = type === 'image' ? '🎨 AI Görseli — FLUX' : '🎬 AI Video';
-  footer.appendChild(lbl);
-
-  const dl = document.createElement('a');
-  dl.href = url;
-  dl.download = '';
-  dl.target = '_blank';
-  dl.className = 'media-download';
-  dl.textContent = '⬇ İndir';
-  footer.appendChild(dl);
-
-  card.appendChild(footer);
-
-  // Çoklu segment varsa hepsini göster
-  if (allSegments && allSegments.length > 1) {
-    allSegments.slice(1).forEach((segUrl, i) => {
-      const seg = document.createElement('div');
-      seg.style.cssText = 'border-top:1px solid var(--border);padding:8px 14px;font-size:0.75rem;color:var(--text2);display:flex;justify-content:space-between;align-items:center;';
-      seg.innerHTML = `<span>Klip ${i + 2}</span><a href="${segUrl}" target="_blank" class="media-download">⬇ İndir</a>`;
-      card.appendChild(seg);
-    });
+  function play() {
+    playing = true; playBtn.textContent = '⏸';
+    function next() {
+      if (!playing) return;
+      const nextFrame = currentFrame + 1;
+      if (nextFrame >= frames.length) { pause(); drawFrame(0); return; }
+      drawFrame(nextFrame);
+      timer = setTimeout(next, frames[nextFrame]?.durationMs || 2000);
+    }
+    timer = setTimeout(next, frames[currentFrame]?.durationMs || 2000);
   }
+  function pause() { playing = false; playBtn.textContent = '▶'; clearTimeout(timer); }
+
+  playBtn.onclick = () => playing ? pause() : play();
+  progressBar.parentElement.onclick = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = (e.clientX - rect.left) / rect.width;
+    drawFrame(Math.floor(pct * (frames.length - 1)));
+  };
 
   return card;
+}
+
+// ── Tutorial video player (adım adım, canvas + altyazı) ──
+function renderTutorialVideo(frames, totalSec, label) {
+  const card = document.createElement('div');
+  card.className = 'media-card';
+
+  const playerWrap = document.createElement('div');
+  playerWrap.className = 'ai-video-player';
+  playerWrap.style.aspectRatio = '16/9';
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280; canvas.height = 720;
+  const ctx = canvas.getContext('2d');
+
+  const loadingDiv = document.createElement('div');
+  loadingDiv.className = 'video-loading';
+  loadingDiv.innerHTML = `<span>📹 Tutorial görselleri hazırlanıyor (${frames.length} adım)...</span><div class="vl-progress"><div class="vl-bar" id="tvl-${Date.now()}"></div></div><span style="font-size:0.7rem;opacity:0.6">İlk adım yüklenince başlar</span>`;
+  playerWrap.appendChild(canvas);
+  playerWrap.appendChild(loadingDiv);
+  const barId = loadingDiv.querySelector('[id^="tvl"]').id;
+
+  const controls = document.createElement('div');
+  controls.className = 'video-controls';
+  controls.innerHTML = `
+    <button class="vc-btn" id="tvc-prev" title="Önceki adım">⏮</button>
+    <button class="vc-btn" id="tvc-play">▶</button>
+    <button class="vc-btn" id="tvc-next" title="Sonraki adım">⏭</button>
+    <div class="vc-progress" style="cursor:pointer"><div class="vc-bar" id="tvc-bar"></div></div>
+    <span class="vc-time" id="tvc-step">Adım 1/${frames.length}</span>
+  `;
+
+  card.appendChild(playerWrap);
+  card.appendChild(controls);
+
+  // Adım detay paneli
+  const detailPanel = document.createElement('div');
+  detailPanel.style.cssText = 'padding:14px 16px;border-top:1px solid var(--border);background:var(--surface2);';
+  detailPanel.innerHTML = `
+    <div id="t-step-badge" style="display:inline-block;background:var(--accent);color:white;font-size:0.68rem;font-weight:700;padding:3px 10px;border-radius:20px;margin-bottom:8px;"></div>
+    <div id="t-step-title" style="font-size:0.95rem;font-weight:700;color:var(--text);margin-bottom:6px;"></div>
+    <div id="t-step-desc" style="font-size:0.82rem;color:var(--text2);line-height:1.6;"></div>
+    <div id="t-step-action" style="margin-top:8px;"></div>
+  `;
+  card.appendChild(detailPanel);
+
+  let loaded = 0;
+  const imgs = frames.map((f, i) => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => {
+      loaded++;
+      const bar = document.getElementById(barId);
+      if (bar) bar.style.width = `${(loaded/frames.length)*100}%`;
+      if (loaded === 1) { loadingDiv.remove(); drawTStep(0); } // İlk yüklenince başlat
+    };
+    im.onerror = () => { loaded++; if (loaded === 1) { loadingDiv.remove(); drawTStep(0); } };
+    im.src = f.url;
+    return im;
+  });
+
+  let current = 0, playing = false, timer = null;
+  const playBtn = controls.querySelector('#tvc-play');
+  const prevBtn = controls.querySelector('#tvc-prev');
+  const nextBtn = controls.querySelector('#tvc-next');
+  const bar = controls.querySelector('#tvc-bar');
+  const stepLabel = controls.querySelector('#tvc-step');
+
+  function drawTStep(idx) {
+    if (idx < 0 || idx >= frames.length) return;
+    current = idx;
+    const f = frames[idx];
+    const im = imgs[idx];
+
+    // Canvas arka plan
+    ctx.fillStyle = '#0a0a14';
+    ctx.fillRect(0, 0, 1280, 720);
+
+    if (im && im.complete && im.naturalWidth) {
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(im, 0, 0, 1280, 720);
+      ctx.globalAlpha = 1;
+    }
+
+    // Üst step badge
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.fillRect(0, 0, 1280, 80);
+    ctx.fillStyle = '#7c6aff';
+    roundRect(ctx, 20, 18, 130, 36, 18);
+    ctx.fill();
+    ctx.fillStyle = 'white';
+    ctx.font = 'bold 18px Segoe UI, sans-serif';
+    ctx.fillText(`ADIM ${f.stepNumber}/${f.totalSteps}`, 35, 42);
+
+    // Başlık
+    ctx.fillStyle = 'white';
+    ctx.font = 'bold 26px Segoe UI, sans-serif';
+    ctx.fillText(truncate(f.title, 60), 170, 44);
+
+    // Alt altyazı bar
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(0, 600, 1280, 120);
+    ctx.fillStyle = '#e8e8f0';
+    ctx.font = '20px Segoe UI, sans-serif';
+    wrapText(ctx, f.description || '', 30, 635, 1220, 28);
+
+    // Aksiyon etiketi
+    if (f.action) {
+      const actionColors = { 'Tıkla': '#ff6b8a', 'Yaz': '#3ddc84', 'Seç': '#ffd60a', 'Gir': '#00d4aa' };
+      const col = actionColors[f.action] || '#7c6aff';
+      ctx.fillStyle = col;
+      roundRect(ctx, 1180 - 100, 14, 100, 36, 8);
+      ctx.fill();
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 18px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(f.action, 1180 - 50, 38);
+      ctx.textAlign = 'left';
+    }
+
+    // Progress
+    bar.style.width = `${((idx + 1) / frames.length) * 100}%`;
+    stepLabel.textContent = `Adım ${idx + 1}/${frames.length}`;
+
+    // Detay paneli güncelle
+    document.getElementById('t-step-badge').textContent = `ADIM ${f.stepNumber}/${f.totalSteps}`;
+    document.getElementById('t-step-title').textContent = f.title;
+    document.getElementById('t-step-desc').textContent = f.description || '';
+    const actionEl = document.getElementById('t-step-action');
+    if (f.action) {
+      actionEl.innerHTML = `<span style="background:var(--accent);color:white;padding:3px 12px;border-radius:20px;font-size:0.75rem;font-weight:700;">👆 ${f.action}</span>`;
+    } else { actionEl.innerHTML = ''; }
+  }
+
+  function tPlay() {
+    playing = true; playBtn.textContent = '⏸';
+    function advance() {
+      if (!playing) return;
+      if (current + 1 >= frames.length) { tPause(); return; }
+      drawTStep(current + 1);
+      timer = setTimeout(advance, frames[current]?.durationMs || 5000);
+    }
+    timer = setTimeout(advance, frames[current]?.durationMs || 5000);
+  }
+  function tPause() { playing = false; playBtn.textContent = '▶'; clearTimeout(timer); }
+
+  playBtn.onclick = () => playing ? tPause() : tPlay();
+  prevBtn.onclick = () => { tPause(); drawTStep(current - 1); };
+  nextBtn.onclick = () => { tPause(); drawTStep(current + 1); };
+  bar.parentElement.onclick = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const idx = Math.floor((e.clientX - rect.left) / rect.width * frames.length);
+    tPause(); drawTStep(Math.max(0, Math.min(idx, frames.length - 1)));
+  };
+
+  return card;
+}
+
+// ── Canvas utils ──
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+function wrapText(ctx, text, x, y, maxW, lineH) {
+  const words = text.split(' ');
+  let line = '';
+  for (const word of words) {
+    const test = line + word + ' ';
+    if (ctx.measureText(test).width > maxW && line) {
+      ctx.fillText(line, x, y); line = word + ' '; y += lineH;
+    } else { line = test; }
+  }
+  ctx.fillText(line, x, y);
+}
+function truncate(str, n) { return str.length > n ? str.slice(0, n - 1) + '…' : str; }
+function fmtTime(s) { return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
+
+// ── Media render dispatcher ──
+function renderMediaCard(data) {
+  if (data.mediaType === 'image') return renderImageCard(data.url, data.label);
+  if (data.mediaType === 'video-frames') return renderVideoFrames(data.frames, data.totalDurationSec, data.label);
+  if (data.mediaType === 'tutorial-video') return renderTutorialVideo(data.frames, data.totalDurationSec, data.label);
+  return null;
 }
 </script>
 </body>

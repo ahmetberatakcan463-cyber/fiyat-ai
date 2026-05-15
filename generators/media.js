@@ -1,100 +1,89 @@
-const Replicate = require('replicate');
+const axios = require('axios');
 
-const replicate = new Replicate({ auth: process.env.REPLICATE_API_TOKEN });
-
-// ── Resim üret (FLUX Schnell — hızlı, kaliteli) ──
-async function generateImage(prompt, options = {}) {
-  const {
-    width = 1024,
-    height = 1024,
-    steps = 4,
-    style = 'realistic'
-  } = options;
-
-  // Türkçe prompt'u İngilizce'ye çevirme ipucu ekle
-  const enhancedPrompt = `${prompt}, high quality, professional product photography, clean background, 4K, sharp, detailed`;
-
-  const output = await replicate.run(
-    'black-forest-labs/flux-schnell',
-    {
-      input: {
-        prompt: enhancedPrompt,
-        num_outputs: 1,
-        aspect_ratio: width === height ? '1:1' : width > height ? '16:9' : '9:16',
-        output_format: 'webp',
-        output_quality: 90,
-        go_fast: true,
-        megapixels: '1',
-        num_inference_steps: steps,
-      }
-    }
-  );
-
-  const url = Array.isArray(output) ? output[0] : output;
-  return { success: true, url: url?.toString() || url, prompt: enhancedPrompt };
+// ── Pollinations URL builder ──
+function pollinationsUrl(prompt, w = 1024, h = 1024, seed = null) {
+  const s = seed ?? Math.floor(Math.random() * 9999999);
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}`
+    + `?width=${w}&height=${h}&model=flux&seed=${s}&nologo=true&enhance=true`;
 }
 
-// ── Video üret — kısa klipler zinciri ile uzun video ──
+// ──────────────────────────────────────────────
+//  RESİM — Pollinations FLUX (sıfır token)
+// ──────────────────────────────────────────────
+async function generateImage(prompt, options = {}) {
+  const { aspect = 'square' } = options;
+  const sizes = { square: [1024, 1024], landscape: [1344, 768], portrait: [768, 1344] };
+  const [w, h] = sizes[aspect] || sizes.square;
+
+  const url = pollinationsUrl(prompt, w, h);
+  return { success: true, url, prompt, aspect };
+}
+
+// ──────────────────────────────────────────────
+//  NORMAL VİDEO — frame animasyonu (sıfır token)
+//  3 saniyeden 5 dakikaya kadar
+// ──────────────────────────────────────────────
 async function generateVideo(prompt, options = {}) {
-  const { duration = 5 } = options; // saniye cinsinden, max 300 (5 dk)
+  const durationSec = Math.min(Math.max(options.duration || 10, 3), 300);
 
-  const enhancedPrompt = `${prompt}, cinematic, smooth motion, high quality, professional`;
-  const negative = 'blur, low quality, distorted, static, flickering, watermark';
-
-  // Tek klip max ~10 saniye; uzun videolar için segmentlere böl
-  const SEGMENT_SEC = 8;
-  const segments = Math.ceil(duration / SEGMENT_SEC);
-
-  if (segments === 1) {
-    // Kısa video — tek seferde
-    const output = await replicate.run('wavespeedai/wan-2.1-t2v-480p', {
-      input: {
-        prompt: enhancedPrompt,
-        negative_prompt: negative,
-        num_frames: Math.min(duration * 16, 128),
-        guidance_scale: 7.5,
-        num_inference_steps: 30,
-        fast_mode: 'Balanced',
-      }
-    });
-    const url = Array.isArray(output) ? output[0] : output;
-    return { success: true, url: url?.toString() || url, prompt: enhancedPrompt, duration, segments: 1 };
+  // Frame sayısı ve süre hesabı
+  let frameCount, frameDurationMs;
+  if (durationSec <= 20) {
+    frameCount = Math.ceil(durationSec / 2);       // her 2 saniyede 1 frame
+    frameDurationMs = 2000;
+  } else if (durationSec <= 60) {
+    frameCount = 12;
+    frameDurationMs = (durationSec / 12) * 1000;
+  } else {
+    frameCount = 20;                                // uzun video için 20 keyframe
+    frameDurationMs = (durationSec / 20) * 1000;
   }
 
-  // Uzun video — paralel segmentler üret
-  const segmentPromises = Array.from({ length: segments }, (_, i) => {
-    const segPrompt = i === 0
-      ? enhancedPrompt
-      : `${enhancedPrompt}, continuation scene ${i + 1} of ${segments}, seamless transition`;
-    return replicate.run('wavespeedai/wan-2.1-t2v-480p', {
-      input: {
-        prompt: segPrompt,
-        negative_prompt: negative,
-        num_frames: 128,
-        guidance_scale: 7.5,
-        num_inference_steps: 25,
-        fast_mode: 'Fast',
-      }
-    });
+  const frames = Array.from({ length: frameCount }, (_, i) => {
+    const variation = i === 0 ? '' : `, dynamic angle ${i + 1}, same subject, cinematic movement`;
+    return {
+      url: pollinationsUrl(`${prompt}${variation}`, 1280, 720, Math.floor(Math.random() * 9999999) + i * 777),
+      index: i,
+      caption: null,
+      durationMs: frameDurationMs,
+    };
   });
 
-  const results = await Promise.all(segmentPromises);
-  const urls = results.map(r => {
-    const u = Array.isArray(r) ? r[0] : r;
-    return u?.toString() || u;
-  }).filter(Boolean);
+  return { success: true, type: 'video', frames, totalDurationSec: durationSec, frameCount, frameDurationMs, prompt };
+}
+
+// ──────────────────────────────────────────────
+//  TUTORIAL VİDEO — her adım için görsel + altyazı
+//  Amazon/Trendyol gibi "nasıl yapılır" rehberleri
+// ──────────────────────────────────────────────
+async function generateTutorialVideo(steps, options = {}) {
+  const totalDurationSec = options.duration || 300; // varsayılan 5 dk
+  const stepDurationSec = Math.round(totalDurationSec / steps.length);
+
+  const frames = steps.map((step, i) => ({
+    url: pollinationsUrl(
+      step.imagePrompt || `${step.title}, professional flat design illustration, step ${i + 1}, clean modern UI mockup, Turkish e-commerce platform`,
+      1280, 720,
+      i * 12345
+    ),
+    index: i,
+    stepNumber: i + 1,
+    totalSteps: steps.length,
+    title: step.title,
+    description: step.description,
+    action: step.action || null,     // "Tıkla", "Yaz", "Seç" gibi
+    caption: `Adım ${i + 1}/${steps.length}: ${step.title}`,
+    durationMs: stepDurationSec * 1000,
+  }));
 
   return {
     success: true,
-    url: urls[0],          // ana video (ilk segment)
-    allSegments: urls,     // tüm segmentler
-    prompt: enhancedPrompt,
-    duration,
-    segments: urls.length,
-    note: urls.length > 1
-      ? `${urls.length} ayrı video klibi üretildi (her biri ~${SEGMENT_SEC}s). Birleştirmek için video editörüne aktar.`
-      : null
+    type: 'tutorial',
+    frames,
+    totalDurationSec,
+    frameCount: steps.length,
+    prompt: steps[0]?.title || 'Tutorial',
   };
 }
 
-module.exports = { generateImage, generateVideo };
+module.exports = { generateImage, generateVideo, generateTutorialVideo };
