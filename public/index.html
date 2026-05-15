@@ -3,316 +3,414 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>FiyatAI — Türkiye Fiyat Karşılaştırma</title>
+<title>FiyatAI — Türkiye Fiyat Karşılaştırma 2026</title>
 <style>
   :root {
-    --bg: #0f0f13;
-    --surface: #1a1a24;
-    --surface2: #22222e;
-    --border: #2e2e3e;
-    --accent: #6c63ff;
-    --accent2: #ff6584;
-    --text: #e8e8f0;
-    --text2: #9999bb;
-    --green: #4ade80;
-    --yellow: #facc15;
-    --red: #f87171;
-    --radius: 16px;
-    --font: 'Segoe UI', system-ui, sans-serif;
+    --bg: #080810;
+    --surface: #111118;
+    --surface2: #18181f;
+    --surface3: #20202a;
+    --border: #2a2a38;
+    --border2: #35354a;
+    --accent: #7c6aff;
+    --accent2: #ff6b8a;
+    --accent3: #00d4aa;
+    --text: #eeeef5;
+    --text2: #8888aa;
+    --text3: #555570;
+    --green: #3ddc84;
+    --yellow: #ffd60a;
+    --red: #ff6b6b;
+    --orange: #ff9f43;
+    --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --glow: 0 0 40px rgba(124,106,255,0.12);
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; display: flex; flex-direction: column; }
 
-  /* HEADER */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  /* ── HEADER ── */
   header {
-    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    flex-shrink: 0;
+    background: rgba(8,8,16,0.95);
     border-bottom: 1px solid var(--border);
-    padding: 14px 24px;
+    padding: 0 24px;
+    height: 60px;
     display: flex;
     align-items: center;
     gap: 14px;
-    position: sticky;
-    top: 0;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    position: relative;
     z-index: 100;
-    backdrop-filter: blur(10px);
   }
-  .logo { font-size: 28px; }
-  .header-text h1 { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.5px; }
-  .header-text h1 span { color: var(--accent); }
-  .header-text p { font-size: 0.75rem; color: var(--text2); margin-top: 2px; }
-  .platform-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
-  .badge { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; padding: 4px 10px; font-size: 0.68rem; color: var(--text2); white-space: nowrap; }
 
-  /* SUGGESTIONS */
-  .suggestions {
-    padding: 10px 20px 0;
+  header::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.4;
+  }
+
+  .logo-wrap { display: flex; align-items: center; gap: 10px; }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    box-shadow: 0 0 20px rgba(124,106,255,0.3);
+  }
+  .logo-text { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+  .logo-tag {
+    font-size: 0.6rem;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: white;
+    padding: 2px 7px;
+    border-radius: 20px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    vertical-align: middle;
+    margin-left: 4px;
+  }
+
+  .header-platforms {
     display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    max-width: 900px;
-    margin: 0 auto;
+    gap: 6px;
+    margin-left: auto;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  .plat-badge {
+    font-size: 0.68rem;
+    color: var(--text3);
+    padding: 4px 9px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .plat-badge:hover { color: var(--text2); border-color: var(--border2); }
+
+  /* ── CHAT AREA ── */
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px 20px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    scroll-behavior: smooth;
+  }
+  #chat::-webkit-scrollbar { width: 5px; }
+  #chat::-webkit-scrollbar-track { background: transparent; }
+  #chat::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+  /* ── WELCOME ── */
+  .welcome {
+    max-width: 720px;
+    margin: 10px auto 0;
     width: 100%;
   }
-  .suggestion-btn {
+  .welcome-hero {
+    text-align: center;
+    padding: 30px 20px 24px;
+  }
+  .welcome-hero .big-icon {
+    font-size: 48px;
+    margin-bottom: 14px;
+    display: block;
+    filter: drop-shadow(0 0 20px rgba(124,106,255,0.4));
+  }
+  .welcome-hero h2 {
+    font-size: 1.7rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--text), var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+  }
+  .welcome-hero p { font-size: 0.9rem; color: var(--text2); line-height: 1.6; }
+
+  .welcome-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .wcard {
     background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    transition: all 0.2s;
+    cursor: pointer;
+  }
+  .wcard:hover { border-color: var(--accent); background: var(--surface2); transform: translateY(-1px); }
+  .wcard .wcard-icon { font-size: 22px; margin-bottom: 8px; }
+  .wcard h3 { font-size: 0.82rem; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .wcard p { font-size: 0.73rem; color: var(--text2); line-height: 1.5; }
+
+  /* ── SUGGESTIONS ── */
+  .suggestions-bar {
+    flex-shrink: 0;
+    padding: 10px 20px 6px;
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .suggestions-bar::-webkit-scrollbar { display: none; }
+  .sug-btn {
+    flex-shrink: 0;
+    background: var(--surface2);
     border: 1px solid var(--border);
     color: var(--text2);
     padding: 7px 14px;
     border-radius: 20px;
-    font-size: 0.78rem;
+    font-size: 0.77rem;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: all 0.18s;
     white-space: nowrap;
+    font-family: var(--font);
   }
-  .suggestion-btn:hover { background: var(--accent); color: white; border-color: var(--accent); }
+  .sug-btn:hover { background: var(--accent); color: white; border-color: var(--accent); }
 
-  /* CHAT */
-  #chat {
-    flex: 1;
-    overflow-y: auto;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    max-width: 900px;
-    margin: 0 auto;
-    width: 100%;
-    scroll-behavior: smooth;
-  }
-
-  .msg { display: flex; gap: 12px; align-items: flex-start; animation: fadeIn 0.3s ease; }
-  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  /* ── MESSAGES ── */
+  .msg { display: flex; gap: 12px; align-items: flex-start; max-width: 820px; margin: 0 auto; width: 100%; animation: msgIn 0.25s ease; }
+  @keyframes msgIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
   .msg.user { flex-direction: row-reverse; }
-  .avatar {
-    width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    font-size: 18px; flex-shrink: 0;
+
+  .av {
+    width: 34px; height: 34px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; flex-shrink: 0;
   }
-  .avatar.ai { background: linear-gradient(135deg, var(--accent), var(--accent2)); }
-  .avatar.user { background: var(--surface2); border: 1px solid var(--border); }
+  .av.ai { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 0 16px rgba(124,106,255,0.25); }
+  .av.user { background: var(--surface3); border: 1px solid var(--border2); }
 
   .bubble {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: 16px;
     padding: 14px 18px;
-    max-width: 85%;
-    line-height: 1.6;
-    font-size: 0.92rem;
+    max-width: 88%;
+    line-height: 1.7;
+    font-size: 0.91rem;
   }
-  .msg.user .bubble { background: linear-gradient(135deg, var(--accent) 0%, #5851db 100%); border-color: transparent; color: white; border-radius: var(--radius) 4px var(--radius) var(--radius); }
-  .msg.ai .bubble { border-radius: 4px var(--radius) var(--radius) var(--radius); }
+  .msg.ai .bubble { border-top-left-radius: 4px; }
+  .msg.user .bubble {
+    background: linear-gradient(135deg, var(--accent) 0%, #5a4ad1 100%);
+    border-color: transparent;
+    color: white;
+    border-top-right-radius: 4px;
+  }
 
-  /* Typing indicator */
-  .typing { display: flex; gap: 5px; align-items: center; padding: 8px 0; }
-  .typing span { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; animation: bounce 1.2s infinite; }
-  .typing span:nth-child(2) { animation-delay: 0.2s; }
-  .typing span:nth-child(3) { animation-delay: 0.4s; }
-  @keyframes bounce { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-8px); } }
+  /* ── TYPING ── */
+  .typing { display: flex; gap: 5px; align-items: center; padding: 6px 0; }
+  .typing span {
+    width: 7px; height: 7px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: pulse 1.3s ease-in-out infinite;
+  }
+  .typing span:nth-child(2) { animation-delay: 0.18s; }
+  .typing span:nth-child(3) { animation-delay: 0.36s; }
+  @keyframes pulse { 0%,60%,100% { transform: scale(1); opacity: 0.5; } 30% { transform: scale(1.3); opacity: 1; } }
 
-  /* Tool status */
-  .tool-status {
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px 14px;
-    font-size: 0.8rem;
-    color: var(--accent);
-    display: flex;
+  /* ── TOOL STATUS ── */
+  .tool-status-wrap { max-width: 820px; margin: 0 auto; width: 100%; }
+  .tool-status-pill {
+    display: inline-flex;
     align-items: center;
     gap: 8px;
-    max-width: 85%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    padding: 8px 16px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    color: var(--accent);
+    animation: msgIn 0.2s ease;
   }
-  .tool-status::before { content: '🔍'; }
-  .spin { display: inline-block; animation: spin 1s linear infinite; }
+  .spin { display: inline-block; animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* Product cards */
-  .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
-  .product-card {
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px;
-    transition: all 0.2s;
-    cursor: pointer;
-    text-decoration: none;
-    color: var(--text);
-    display: block;
-  }
-  .product-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(108,99,255,0.15); }
-  .product-platform { font-size: 0.7rem; color: var(--text2); margin-bottom: 6px; display: flex; align-items: center; gap: 4px; }
-  .product-name { font-size: 0.82rem; font-weight: 500; line-height: 1.4; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .product-price { font-size: 1.1rem; font-weight: 700; color: var(--green); }
-  .product-price .currency { font-size: 0.75rem; font-weight: 400; }
-  .product-meta { display: flex; gap: 8px; margin-top: 6px; font-size: 0.7rem; color: var(--text2); flex-wrap: wrap; }
-  .product-badge { background: var(--surface); border-radius: 4px; padding: 2px 6px; }
-  .cheapest-badge { background: linear-gradient(135deg, var(--green), #22c55e); color: #0a2010; font-weight: 700; font-size: 0.65rem; padding: 2px 8px; border-radius: 20px; display: inline-block; margin-bottom: 6px; }
-
-  /* Comparison table */
-  .comparison-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.82rem; }
-  .comparison-table th { text-align: left; padding: 8px 12px; background: var(--surface2); border-bottom: 2px solid var(--border); color: var(--text2); font-weight: 600; }
-  .comparison-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
-  .comparison-table tr:hover td { background: var(--surface2); }
-  .comparison-table tr.cheapest td { background: rgba(74, 222, 128, 0.05); }
-  .comparison-table .price-cell { color: var(--green); font-weight: 700; font-size: 0.9rem; }
-  .comparison-table a { color: var(--accent); text-decoration: none; }
-  .comparison-table a:hover { text-decoration: underline; }
-
-  /* Markdown-like formatting */
-  .bubble h1, .bubble h2, .bubble h3 { margin: 12px 0 6px; }
-  .bubble h2 { font-size: 1rem; color: var(--accent); }
-  .bubble h3 { font-size: 0.9rem; color: var(--text); }
+  /* ── MARKDOWN ── */
+  .bubble h1 { font-size: 1.1rem; font-weight: 800; margin: 14px 0 8px; color: var(--text); }
+  .bubble h2 { font-size: 0.97rem; font-weight: 700; margin: 12px 0 6px; color: var(--accent); }
+  .bubble h3 { font-size: 0.88rem; font-weight: 600; margin: 10px 0 5px; color: var(--text); }
   .bubble p { margin: 6px 0; }
-  .bubble ul, .bubble ol { margin: 8px 0 8px 20px; }
+  .bubble ul, .bubble ol { margin: 8px 0 8px 22px; }
   .bubble li { margin: 4px 0; }
-  .bubble strong { color: var(--yellow); }
-  .bubble code { background: var(--surface2); padding: 1px 6px; border-radius: 4px; font-family: monospace; font-size: 0.85em; }
-  .bubble pre { background: var(--surface2); padding: 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0; }
+  .bubble strong { color: var(--yellow); font-weight: 700; }
+  .bubble em { color: var(--text2); }
+  .bubble code { background: var(--surface3); padding: 2px 7px; border-radius: 5px; font-size: 0.84em; font-family: 'Consolas', monospace; color: var(--accent3); }
+  .bubble pre { background: var(--surface3); padding: 14px; border-radius: 10px; overflow-x: auto; margin: 10px 0; border: 1px solid var(--border); }
   .bubble pre code { background: none; padding: 0; }
-  .bubble hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
-  .bubble table { border-collapse: collapse; width: 100%; margin: 8px 0; }
-  .bubble th { background: var(--surface2); padding: 6px 10px; text-align: left; font-size: 0.8rem; }
-  .bubble td { padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 0.82rem; }
-  .msg.user .bubble strong { color: rgba(255,255,255,0.9); }
+  .bubble hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+  .bubble a { color: var(--accent); text-decoration: none; }
+  .bubble a:hover { text-decoration: underline; }
+  .bubble blockquote { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--text2); margin: 8px 0; }
+  .bubble table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.83rem; }
+  .bubble th { background: var(--surface3); padding: 8px 12px; text-align: left; font-weight: 600; border-bottom: 2px solid var(--border2); }
+  .bubble td { padding: 7px 12px; border-bottom: 1px solid var(--border); }
+  .bubble tr:hover td { background: rgba(255,255,255,0.02); }
+  .msg.user .bubble strong { color: rgba(255,255,255,0.95); }
+  .msg.user .bubble a { color: rgba(255,255,255,0.85); }
 
-  /* INPUT */
+  /* fiyat renkleri */
+  .price-green { color: var(--green) !important; font-weight: 700; }
+  .price-red { color: var(--red) !important; }
+  .badge-win { background: var(--green); color: #001a0d; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 20px; vertical-align: middle; margin-left: 6px; }
+  .badge-hot { background: var(--orange); color: #1a0800; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 20px; vertical-align: middle; margin-left: 6px; }
+
+  /* ── INPUT ── */
   #input-area {
-    padding: 16px 20px 20px;
-    background: var(--surface);
+    flex-shrink: 0;
+    padding: 12px 20px 16px;
+    background: rgba(8,8,16,0.98);
     border-top: 1px solid var(--border);
   }
-  .input-wrapper {
+  .input-box {
+    max-width: 820px;
+    margin: 0 auto;
     display: flex;
     gap: 10px;
-    max-width: 900px;
-    margin: 0 auto;
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 10px 14px;
     align-items: flex-end;
-    transition: border-color 0.2s;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 10px 12px;
+    transition: border-color 0.2s, box-shadow 0.2s;
   }
-  .input-wrapper:focus-within { border-color: var(--accent); }
+  .input-box:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(124,106,255,0.12);
+  }
   #user-input {
     flex: 1;
     background: transparent;
     border: none;
     outline: none;
     color: var(--text);
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     resize: none;
-    max-height: 120px;
+    max-height: 130px;
     min-height: 22px;
     font-family: var(--font);
     line-height: 1.5;
   }
-  #user-input::placeholder { color: var(--text2); }
+  #user-input::placeholder { color: var(--text3); }
   #send-btn {
-    background: linear-gradient(135deg, var(--accent), #5851db);
+    width: 38px; height: 38px;
+    background: linear-gradient(135deg, var(--accent), #5a4ad1);
     border: none;
-    border-radius: 10px;
-    width: 40px; height: 40px;
+    border-radius: 12px;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s;
+    font-size: 16px;
+    transition: all 0.18s;
     flex-shrink: 0;
-    font-size: 18px;
+    box-shadow: 0 4px 15px rgba(124,106,255,0.3);
   }
-  #send-btn:hover { transform: scale(1.05); opacity: 0.9; }
-  #send-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  #send-btn:hover:not(:disabled) { transform: scale(1.05); box-shadow: 0 6px 20px rgba(124,106,255,0.45); }
+  #send-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+  .input-hint { text-align: center; font-size: 0.68rem; color: var(--text3); margin-top: 8px; max-width: 820px; margin-left: auto; margin-right: auto; }
 
-  /* Scrollbar */
-  ::-webkit-scrollbar { width: 6px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-
-  /* Welcome */
-  .welcome {
-    text-align: center;
-    padding: 40px 20px;
-    color: var(--text2);
-  }
-  .welcome h2 { font-size: 1.6rem; color: var(--text); margin-bottom: 10px; }
-  .welcome p { font-size: 0.9rem; margin-bottom: 20px; }
-  .welcome .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 20px; text-align: left; }
-  .feature-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-  .feature-card .icon { font-size: 24px; margin-bottom: 8px; }
-  .feature-card h3 { font-size: 0.85rem; color: var(--text); margin-bottom: 4px; }
-  .feature-card p { font-size: 0.75rem; color: var(--text2); }
-
-  @media (max-width: 600px) {
-    .platform-badges { display: none; }
-    .bubble { max-width: 95%; }
-    .product-grid { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 640px) {
+    .header-platforms { display: none; }
+    .welcome-grid { grid-template-columns: 1fr; }
+    .bubble { max-width: 95%; font-size: 0.87rem; }
   }
 </style>
 </head>
 <body>
 
 <header>
-  <div class="logo">🛒</div>
-  <div class="header-text">
-    <h1>Fiyat<span>AI</span></h1>
-    <p>Tüm Türkiye mağazaları + Amazon uzmanı</p>
+  <div class="logo-wrap">
+    <div class="logo-icon">🛒</div>
+    <div>
+      <span class="logo-text">Fiyat<span>AI</span></span>
+      <span class="logo-tag">2026</span>
+    </div>
   </div>
-  <div class="platform-badges">
-    <span class="badge">🛍️ Trendyol</span>
-    <span class="badge">🔴 Hepsiburada</span>
-    <span class="badge">📦 Amazon</span>
-    <span class="badge">🟡 N11</span>
-    <span class="badge">🔵 A101</span>
-    <span class="badge">🟠 BIM</span>
-    <span class="badge">🟢 Migros</span>
+  <div class="header-platforms">
+    <span class="plat-badge">🛍️ Trendyol</span>
+    <span class="plat-badge">🔴 Hepsiburada</span>
+    <span class="plat-badge">📦 Amazon</span>
+    <span class="plat-badge">🟡 N11</span>
+    <span class="plat-badge">🔵 A101</span>
+    <span class="plat-badge">🟠 BIM</span>
+    <span class="plat-badge">🟢 Migros</span>
   </div>
 </header>
 
-<div class="suggestions" id="suggestions">
-  <button class="suggestion-btn" onclick="sendSuggestion(this.textContent)">📱 iPhone 15 fiyat karşılaştır</button>
-  <button class="suggestion-btn" onclick="sendSuggestion(this.textContent)">🏆 Trendyol en çok satanlar</button>
-  <button class="suggestion-btn" onclick="sendSuggestion(this.textContent)">💰 Amazon'da mağaza nasıl açılır?</button>
-  <button class="suggestion-btn" onclick="sendSuggestion(this.textContent)">📦 FBA nedir, nasıl çalışır?</button>
-  <button class="suggestion-btn" onclick="sendSuggestion(this.textContent)">🇨🇳 Alibaba'dan ürün alıp satmak</button>
-  <button class="suggestion-btn" onclick="sendSuggestion(this.textContent)">🛒 Çamaşır makinesi en ucuz nereden?</button>
-</div>
-
 <div id="chat">
   <div class="welcome" id="welcome">
-    <h2>Merhaba! Ben FiyatAI 👋</h2>
-    <p>Türkiye'deki tüm platformlarda gerçek zamanlı fiyat karşılaştırması yapıyor,<br>Amazon al-sat ve e-ticaret konularında uzman tavsiye veriyorum.</p>
-    <div class="features">
-      <div class="feature-card">
-        <div class="icon">🔍</div>
-        <h3>Gerçek Zamanlı Arama</h3>
-        <p>8 platformda aynı anda arama yaparak en ucuzu buluyorum</p>
+    <div class="welcome-hero">
+      <span class="big-icon">⚡</span>
+      <h2>FiyatAI'ya Hoş Geldin</h2>
+      <p>Tüm Türk platformlarında gerçek zamanlı fiyat karşılaştırması.<br>Amazon al-sat, FBA, Alibaba, e-ticaret — her şeyi biliyorum.</p>
+    </div>
+    <div class="welcome-grid">
+      <div class="wcard" onclick="sendSug('iPhone 15 Pro Max fiyat karşılaştır tüm platformlarda')">
+        <div class="wcard-icon">📱</div>
+        <h3>Fiyat Karşılaştır</h3>
+        <p>8 platformda aynı anda ara, en ucuzu bul, link al</p>
       </div>
-      <div class="feature-card">
-        <div class="icon">💸</div>
-        <h3>Fiyat Karşılaştırma</h3>
-        <p>Trendyol, Hepsiburada, Amazon, N11, A101, BIM, Migros'u karşılaştırıyorum</p>
+      <div class="wcard" onclick="sendSug('Amazon Türkiye mağaza açmak istiyorum, nasıl yapacağım?')">
+        <div class="wcard-icon">🏪</div>
+        <h3>Amazon Mağaza Aç</h3>
+        <p>Adım adım kurulum, belgeler, komisyon hesabı</p>
       </div>
-      <div class="feature-card">
-        <div class="icon">📦</div>
-        <h3>Amazon Uzmanlığı</h3>
-        <p>FBA, mağaza açma, arbitraj ve kâr hesabı konularında rehberim</p>
+      <div class="wcard" onclick="sendSug('FBA nedir nasıl çalışır, kâr hesabı yap')">
+        <div class="wcard-icon">📦</div>
+        <h3>FBA & Lojistik</h3>
+        <p>Depo sistemi, ücretler, kâr marjı analizi</p>
       </div>
-      <div class="feature-card">
-        <div class="icon">📊</div>
-        <h3>Al-Sat Stratejisi</h3>
-        <p>Hangi ürünü alıp nerede satabileceğini analiz ediyorum</p>
+      <div class="wcard" onclick="sendSug('Alibabadan ürün alıp Trendyolda satmak istiyorum')">
+        <div class="wcard-icon">🇨🇳</div>
+        <h3>Alibaba → Türkiye</h3>
+        <p>Tedarik, gümrük, kargo, al-sat stratejisi</p>
       </div>
     </div>
   </div>
 </div>
 
+<div class="suggestions-bar" id="sugBar">
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Samsung Galaxy S25 fiyat karşılaştır">📱 S25 fiyatları</button>
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="En çok satan ürünler Trendyol 2026">🔥 Trendyol trend</button>
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Dyson süpürge en ucuz hangi platform">🌀 Dyson en ucuz</button>
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Amazon FBA kâr hesabı nasıl yapılır örnek ver">💰 FBA kâr hesabı</button>
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Retail arbitraj nedir, BIM A101'den al Amazon'da sat">🔄 Retail arbitraj</button>
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Çamaşır makinesi en ucuz fiyat karşılaştır">🫧 Çamaşır makinesi</button>
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Trendyol satıcı komisyon oranları 2026">🏷️ Trendyol komisyon</button>
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Alibaba'dan ürün alırken gümrük nasıl geçer">🛃 Gümrük rehberi</button>
+</div>
+
 <div id="input-area">
-  <div class="input-wrapper">
-    <textarea id="user-input" placeholder="Ürün ara, fiyat karşılaştır, Amazon soruları sor..." rows="1"></textarea>
-    <button id="send-btn" onclick="sendMessage()">➤</button>
+  <div class="input-box">
+    <textarea id="user-input" placeholder="Ürün ara, fiyat karşılaştır, Amazon/Trendyol soruları sor..." rows="1"></textarea>
+    <button id="send-btn" onclick="sendMsg()" title="Gönder (Enter)">➤</button>
   </div>
+  <div class="input-hint">Enter ile gönder · Shift+Enter yeni satır</div>
 </div>
 
 <script>
@@ -320,214 +418,184 @@ const chatEl = document.getElementById('chat');
 const inputEl = document.getElementById('user-input');
 const sendBtn = document.getElementById('send-btn');
 const welcomeEl = document.getElementById('welcome');
-const suggestions = document.getElementById('suggestions');
-let conversationHistory = [];
-let isLoading = false;
+const sugBar = document.getElementById('sugBar');
 
-// Textarea otomatik yükseklik
+let history = [];
+let busy = false;
+
+// Auto-resize textarea
 inputEl.addEventListener('input', () => {
   inputEl.style.height = 'auto';
-  inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + 'px';
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 130) + 'px';
 });
-inputEl.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+inputEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); }
 });
 
-function sendSuggestion(text) {
-  inputEl.value = text;
-  sendMessage();
-}
+function sendSug(text) { inputEl.value = text; sendMsg(); }
 
-function scrollToBottom() {
-  chatEl.scrollTop = chatEl.scrollHeight;
-}
+function scrollBot() { chatEl.scrollTop = chatEl.scrollHeight; }
 
-function addMessage(role, content, isHtml = false) {
-  if (welcomeEl) { welcomeEl.remove(); }
-  suggestions.style.display = 'none';
-
-  const msgDiv = document.createElement('div');
-  msgDiv.className = `msg ${role}`;
-
-  const avatar = document.createElement('div');
-  avatar.className = `avatar ${role}`;
-  avatar.textContent = role === 'ai' ? '🤖' : '👤';
-
-  const bubble = document.createElement('div');
-  bubble.className = 'bubble';
-
-  if (isHtml) {
-    bubble.innerHTML = content;
-  } else {
-    bubble.innerHTML = formatMarkdown(content);
-  }
-
-  msgDiv.appendChild(avatar);
-  msgDiv.appendChild(bubble);
-  chatEl.appendChild(msgDiv);
-  scrollToBottom();
-  return bubble;
-}
-
-function addTyping() {
-  const msgDiv = document.createElement('div');
-  msgDiv.className = 'msg ai';
-  msgDiv.id = 'typing-msg';
-
-  const avatar = document.createElement('div');
-  avatar.className = 'avatar ai';
-  avatar.textContent = '🤖';
-
-  const bubble = document.createElement('div');
-  bubble.className = 'bubble';
-  bubble.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
-
-  msgDiv.appendChild(avatar);
-  msgDiv.appendChild(bubble);
-  chatEl.appendChild(msgDiv);
-  scrollToBottom();
-  return msgDiv;
-}
-
-function removeTyping() {
-  const el = document.getElementById('typing-msg');
-  if (el) el.remove();
-}
-
-function addToolStatus(toolName, status) {
-  removeTyping();
-  const existing = document.getElementById('tool-status-el');
-  if (existing) existing.remove();
-
-  const msgDiv = document.createElement('div');
-  msgDiv.className = 'msg ai';
-  msgDiv.id = 'tool-status-el';
-
-  const avatar = document.createElement('div');
-  avatar.className = 'avatar ai';
-  avatar.textContent = '🤖';
-
-  const statusEl = document.createElement('div');
-  statusEl.className = 'tool-status';
-  statusEl.innerHTML = `<span class="spin">⏳</span> ${status}`;
-
-  msgDiv.appendChild(avatar);
-  msgDiv.appendChild(statusEl);
-  chatEl.appendChild(msgDiv);
-  scrollToBottom();
-}
-
-function removeToolStatus() {
-  const el = document.getElementById('tool-status-el');
-  if (el) el.remove();
-}
-
-// Basit markdown parser
-function formatMarkdown(text) {
-  return text
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
+// ── Markdown parser ──
+function md(raw) {
+  let s = raw
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/```[\w]*\n?([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
     .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2>$1</h2>')
-    .replace(/^# (.+)$/gm, '<h1>$1</h1>')
-    .replace(/^---$/gm, '<hr>')
-    .replace(/^\* (.+)$/gm, '<li>$1</li>')
-    .replace(/^- (.+)$/gm, '<li>$1</li>')
-    .replace(/^\d+\. (.+)$/gm, '<li>$1</li>')
-    .replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`)
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    .replace(/\n\n/g, '</p><p>')
-    .replace(/\n/g, '<br>')
-    .replace(/^(?!<)(.+)$/gm, m => m.startsWith('<') ? m : `<p>${m}</p>`);
+    .replace(/^#{3}\s(.+)$/gm, '<h3>$1</h3>')
+    .replace(/^#{2}\s(.+)$/gm, '<h2>$1</h2>')
+    .replace(/^#{1}\s(.+)$/gm, '<h1>$1</h1>')
+    .replace(/^---+$/gm, '<hr>')
+    .replace(/^>\s(.+)$/gm, '<blockquote>$1</blockquote>')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+
+  // Tables
+  s = s.replace(/\|(.+)\|\n\|[-| :]+\|\n((?:\|.+\|\n?)*)/g, (match, header, rows) => {
+    const ths = header.split('|').filter(c=>c.trim()).map(c=>`<th>${c.trim()}</th>`).join('');
+    const trs = rows.trim().split('\n').map(row => {
+      const tds = row.split('|').filter(c=>c.trim()).map(c=>`<td>${c.trim()}</td>`).join('');
+      return `<tr>${tds}</tr>`;
+    }).join('');
+    return `<table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+  });
+
+  // Lists
+  s = s.replace(/^[\*\-]\s(.+)$/gm, '<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g, m=>`<ul>${m}</ul>`);
+  s = s.replace(/^\d+\.\s(.+)$/gm, '<li>$1</li>');
+
+  // Paragraphs
+  s = s.split('\n\n').map(block => {
+    if (/^<(h[123]|ul|ol|li|pre|hr|blockquote|table)/.test(block.trim())) return block;
+    return `<p>${block.replace(/\n/g,'<br>')}</p>`;
+  }).join('');
+
+  return s;
 }
 
-async function sendMessage() {
-  const text = inputEl.value.trim();
-  if (!text || isLoading) return;
+// ── Mesaj ekle ──
+function addMsg(role, htmlContent, isHtml = false) {
+  welcomeEl?.remove();
+  sugBar.style.opacity = '0.5';
 
-  isLoading = true;
+  const wrap = document.createElement('div');
+  wrap.className = `msg ${role}`;
+
+  const av = document.createElement('div');
+  av.className = `av ${role}`;
+  av.textContent = role === 'ai' ? '🤖' : '👤';
+
+  const bub = document.createElement('div');
+  bub.className = 'bubble';
+  if (isHtml) bub.innerHTML = htmlContent;
+  else bub.innerHTML = md(htmlContent);
+
+  wrap.appendChild(av);
+  wrap.appendChild(bub);
+  chatEl.appendChild(wrap);
+  scrollBot();
+  return bub;
+}
+
+function addTyping() {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ai';
+  wrap.id = 'typing-el';
+  const av = document.createElement('div');
+  av.className = 'av ai'; av.textContent = '🤖';
+  const bub = document.createElement('div');
+  bub.className = 'bubble';
+  bub.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+  wrap.appendChild(av); wrap.appendChild(bub);
+  chatEl.appendChild(wrap); scrollBot();
+}
+function removeTyping() { document.getElementById('typing-el')?.remove(); }
+
+function setToolStatus(text) {
+  removeToolStatus();
+  const wrap = document.createElement('div');
+  wrap.className = 'tool-status-wrap';
+  wrap.id = 'tool-status-el';
+  wrap.innerHTML = `<div class="tool-status-pill"><span class="spin">⚡</span>${text}</div>`;
+  chatEl.appendChild(wrap); scrollBot();
+}
+function removeToolStatus() { document.getElementById('tool-status-el')?.remove(); }
+
+// ── Gönder ──
+async function sendMsg() {
+  const text = inputEl.value.trim();
+  if (!text || busy) return;
+  busy = true;
   sendBtn.disabled = true;
   inputEl.value = '';
   inputEl.style.height = 'auto';
 
-  addMessage('user', text);
+  addMsg('user', text);
+  history.push({ role: 'user', content: text });
+  addTyping();
 
-  conversationHistory.push({ role: 'user', content: text });
-
-  const typingMsg = addTyping();
-  let aiTextBuffer = '';
-  let aiBubble = null;
+  let aiText = '';
+  let aiBub = null;
 
   try {
-    const response = await fetch('/api/chat', {
+    const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: conversationHistory }),
+      body: JSON.stringify({ messages: history }),
     });
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
 
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
 
-      const chunk = decoder.decode(value);
-      const lines = chunk.split('\n').filter(l => l.startsWith('data: '));
-
+      const lines = dec.decode(value).split('\n').filter(l => l.startsWith('data: '));
       for (const line of lines) {
         try {
-          const data = JSON.parse(line.slice(6));
+          const d = JSON.parse(line.slice(6));
 
-          if (data.type === 'tool_use' || data.type === 'tool_status') {
-            addToolStatus(data.tool, data.status || `${data.tool} çalışıyor...`);
-          } else if (data.type === 'text') {
+          if (d.type === 'tool_status' || d.type === 'tool_use') {
+            removeTyping();
+            setToolStatus(d.status || '🔍 Aranıyor...');
+
+          } else if (d.type === 'text') {
             removeTyping();
             removeToolStatus();
-            aiTextBuffer += data.content;
-
-            if (!aiBubble) {
-              const msgDiv = document.createElement('div');
-              msgDiv.className = 'msg ai';
-
-              const avatar = document.createElement('div');
-              avatar.className = 'avatar ai';
-              avatar.textContent = '🤖';
-
-              aiBubble = document.createElement('div');
-              aiBubble.className = 'bubble';
-
-              msgDiv.appendChild(avatar);
-              msgDiv.appendChild(aiBubble);
-              chatEl.appendChild(msgDiv);
+            aiText += d.content;
+            if (!aiBub) {
+              const wrap = document.createElement('div');
+              wrap.className = 'msg ai';
+              const av = document.createElement('div');
+              av.className = 'av ai'; av.textContent = '🤖';
+              aiBub = document.createElement('div');
+              aiBub.className = 'bubble';
+              wrap.appendChild(av); wrap.appendChild(aiBub);
+              chatEl.appendChild(wrap);
             }
-            aiBubble.innerHTML = formatMarkdown(aiTextBuffer);
-            scrollToBottom();
-          } else if (data.type === 'done') {
-            removeTyping();
-            removeToolStatus();
-            if (aiTextBuffer) {
-              conversationHistory.push({ role: 'assistant', content: aiTextBuffer });
-            }
-          } else if (data.type === 'error') {
-            removeTyping();
-            removeToolStatus();
-            addMessage('ai', `Hata: ${data.message}`);
+            aiBub.innerHTML = md(aiText);
+            scrollBot();
+
+          } else if (d.type === 'done') {
+            removeTyping(); removeToolStatus();
+            if (aiText) history.push({ role: 'assistant', content: aiText });
+
+          } else if (d.type === 'error') {
+            removeTyping(); removeToolStatus();
+            addMsg('ai', `**Hata:** ${d.message}`);
           }
-        } catch (e) {}
+        } catch {}
       }
     }
   } catch (err) {
-    removeTyping();
-    removeToolStatus();
-    addMessage('ai', 'Bağlantı hatası. Lütfen tekrar deneyin.');
+    removeTyping(); removeToolStatus();
+    addMsg('ai', '**Bağlantı hatası.** Lütfen tekrar dene.');
   }
 
-  isLoading = false;
+  busy = false;
   sendBtn.disabled = false;
   inputEl.focus();
 }

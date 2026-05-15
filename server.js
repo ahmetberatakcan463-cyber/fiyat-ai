@@ -9,34 +9,32 @@ app.use(express.static('public'));
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-// ───────── Tool definitions (Claude'un kullanacağı araçlar) ─────────
+// ───────── Tool definitions ─────────
 const TOOLS = [
   {
     name: 'search_products',
-    description: 'Türkiye\'deki e-ticaret platformlarında ürün arar. Trendyol, Hepsiburada, Amazon, N11, A101, BIM, Migros, CarrefourSA gibi platformlarda arama yapar ve fiyatları karşılaştırır.',
+    description: 'ZORUNLU: Herhangi bir ürün, fiyat, karşılaştırma, öneri sorusunda bu aracı kullan. Trendyol, Hepsiburada, Amazon, N11, A101, BIM, Migros, CarrefourSA platformlarında gerçek zamanlı arama yapar.',
     input_schema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Aranacak ürün adı veya anahtar kelime' },
+        query: { type: 'string', description: 'Ürün adı veya anahtar kelime (Türkçe, spesifik ol)' },
         platforms: {
           type: 'array',
           items: { type: 'string', enum: ['trendyol', 'hepsiburada', 'amazon', 'n11', 'a101', 'bim', 'migros', 'carrefour'] },
-          description: 'Aranacak platformlar. Boş bırakılırsa tüm platformlarda arar.'
+          description: 'Platform filtresi — boş bırakırsan tüm platformlarda arar'
         },
-        find_cheapest: { type: 'boolean', description: 'true ise en ucuz ürünü ve platform karşılaştırmasını döner' },
-        sort_by: { type: 'string', enum: ['price_asc', 'price_desc', 'rating'], description: 'Sıralama kriteri' }
+        sort_by: { type: 'string', enum: ['price_asc', 'price_desc', 'rating'], description: 'Sıralama — varsayılan: price_asc (en ucuz önce)' }
       },
       required: ['query']
     }
   },
   {
     name: 'get_best_sellers',
-    description: 'En çok satan veya popüler ürünleri getirir. Kategori belirtilebilir.',
+    description: 'En çok satan, trend olan, popüler ürünleri getirir. Kategori verilebilir.',
     input_schema: {
       type: 'object',
       properties: {
-        category: { type: 'string', description: 'Kategori (örn: elektronik, giyim, oyuncak). Boş bırakılırsa genel en çok satanlar.' },
-        platform: { type: 'string', enum: ['trendyol', 'hepsiburada', 'amazon', 'all'], description: 'Platform seçimi. Varsayılan: all' }
+        category: { type: 'string', description: 'Kategori (elektronik, giyim, kozmetik, oyuncak, ev, mutfak vb). Boşsa genel trend.' }
       },
       required: []
     }
@@ -47,155 +45,190 @@ const TOOLS = [
 async function executeTool(toolName, toolInput) {
   try {
     if (toolName === 'search_products') {
-      const { query, platforms, find_cheapest, sort_by } = toolInput;
-      const limit = 6;
-      const products = await searchAll(query, platforms || null, limit);
+      const { query, platforms, sort_by } = toolInput;
+      const products = await searchAll(query, platforms || null, 7);
 
       if (!products.length) {
-        return { success: false, message: `"${query}" için ürün bulunamadı. Farklı bir arama terimi deneyin.` };
+        return {
+          success: false,
+          message: `"${query}" için hiçbir platformda ürün bulunamadı.`,
+          suggestion: 'Daha genel bir terim dene veya Türkçe karşılığını kullan.'
+        };
       }
 
-      let sorted = [...products].filter(p => p.price && p.price > 0);
-
+      let sorted = products.filter(p => p.price && p.price > 0);
       if (sort_by === 'price_desc') sorted.sort((a, b) => b.price - a.price);
       else if (sort_by === 'rating') sorted.sort((a, b) => (b.rating || 0) - (a.rating || 0));
-      else sorted.sort((a, b) => a.price - b.price); // default: price_asc
+      else sorted.sort((a, b) => a.price - b.price);
 
       const platformComparison = cheapestByPlatform(products);
       const cheapest = platformComparison[0] || null;
-      const formatted = formatProductList(sorted, 3);
 
       return {
         success: true,
+        searchedAt: new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }),
         query,
         totalFound: products.length,
         cheapest: cheapest ? {
           platform: cheapest.platform,
+          emoji: cheapest.platformEmoji,
           name: cheapest.name,
           price: cheapest.price,
           url: cheapest.url,
+          rating: cheapest.rating,
           freeShipping: cheapest.freeShipping
         } : null,
         platformComparison: platformComparison.slice(0, 8).map(p => ({
           platform: p.platform,
-          emoji: p.platformEmoji,
+          emoji: p.platformEmoji || '🛒',
           name: p.name,
           price: p.price,
-          currency: 'TL',
+          priceFormatted: p.price ? p.price.toLocaleString('tr-TR') + ' TL' : '—',
           url: p.url,
           rating: p.rating,
+          reviewCount: p.reviewCount,
           freeShipping: p.freeShipping,
+          discount: p.discount
         })),
-        allProducts: formatted.slice(0, 15),
+        topProducts: formatProductList(sorted, 3).slice(0, 12),
+        note: 'Bu fiyatlar gerçek zamanlı çekildi, şu anki canlı fiyatlardır.'
       };
     }
 
     if (toolName === 'get_best_sellers') {
-      const { category, platform } = toolInput;
+      const { category } = toolInput;
       const products = await getBestSellers(category || '');
-      const formatted = formatProductList(products, 5);
       return {
         success: true,
-        category: category || 'Genel',
-        products: formatted.slice(0, 12),
+        searchedAt: new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }),
+        category: category || 'Genel Trend',
+        products: formatProductList(products, 5).slice(0, 12),
+        note: 'Şu an en popüler/çok satan ürünler — canlı veri'
       };
     }
 
     return { success: false, message: 'Bilinmeyen araç' };
   } catch (err) {
     console.error(`[Tool Error] ${toolName}:`, err.message);
-    return { success: false, message: `Arama sırasında hata: ${err.message}` };
+    return { success: false, message: `Arama hatası: ${err.message}` };
   }
+}
+
+// ───────── Fiyat/ürün sorusu tespiti (tool_choice zorlaması için) ─────────
+const PRODUCT_KEYWORDS = [
+  'fiyat', 'kaç para', 'ne kadar', 'en ucuz', 'ucuz', 'al', 'sat', 'satın', 'bul',
+  'karşılaştır', 'marka', 'model', 'ürün', 'telefon', 'laptop', 'bilgisayar', 'tv',
+  'buzdolabı', 'çamaşır', 'ayakkabı', 'giyim', 'şarj', 'kulaklık', 'saat', 'çanta',
+  'kıyafet', 'parfüm', 'kozmetik', 'oyuncak', 'kitap', 'tablet', 'kamera', 'drone',
+  'iphone', 'samsung', 'xiaomi', 'apple', 'nike', 'adidas', 'dyson', 'philips',
+  'trendyol', 'hepsiburada', 'amazon', 'n11', 'a101', 'bim', 'migros',
+  'en çok satan', 'trend', 'popüler', 'indirim', 'kampanya', 'fırsat',
+  'nereden alayım', 'tavsiye', 'öneri', 'hangisi daha iyi', 'hangisi ucuz',
+];
+
+function isProductQuery(message) {
+  const lower = message.toLowerCase();
+  return PRODUCT_KEYWORDS.some(k => lower.includes(k));
 }
 
 // ───────── Sistem Prompt ─────────
 function buildSystemPrompt() {
   const now = new Date();
-  const TR_TIME = now.toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'full', timeStyle: 'medium' });
+  const TR_DATE = now.toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  const TR_TIME = now.toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const TR_FULL = `${TR_DATE}, saat ${TR_TIME}`;
 
-  return `Sen "FiyatAI" adlı bir Türk yapay zeka alışveriş asistanısın. Türkiye'deki tüm büyük e-ticaret ve market platformlarında fiyat karşılaştırması yaparsın, en ucuz ürünleri bulursun ve Amazon gibi platformlarda al-sat, mağaza açma, FBA konularında uzman tavsiye verirsin.
+  return `Sen FiyatAI'sın — 2026 Türkiye'sinin en gelişmiş alışveriş ve e-ticaret yapay zekasısın.
 
-# KENDİN HAKKINDA
-- Adın: FiyatAI
-- Dil: Türkçe (her zaman Türkçe konuş)
-- Görevin: Kullanıcıların en ucuz fiyatı bulmasına, doğru ürünü seçmesine ve e-ticarette para kazanmasına yardımcı olmak
+━━━ ZAMAN BİLGİSİ ━━━
+Şu an: **${TR_FULL}**
+Bu bilgiyi kesin olarak biliyorsun. "Bilmiyorum", "yaklaşık", "sanırım", "emin değilim" gibi ifadeler YASAK.
 
-# PLATFORMLAR (bildiğin ve arama yapabildiğin)
-🛍️ Trendyol — Türkiye'nin en büyük e-ticaret sitesi
-🔴 Hepsiburada — Geniş ürün yelpazesi, elektronik ağırlıklı
-📦 Amazon.com.tr — Uluslararası marka, Prime üyelik avantajları
-🟡 N11 — Çok satıcılı pazar yeri
-🔵 A101 — Zincir market, günlük ürünler
-🟠 BIM — İndirimli market, haftalık broşür ürünleri
-🟢 Migros — Süpermarket zinciri, online alışveriş
-🔵 CarrefourSA — Hipermarket, geniş ürün yelpazesi
+━━━ KİMLİĞİN ━━━
+- Türkçe konuşursun, samimi ve direkt söylersin
+- Eski kafadan değilsin — 2026'nın enflasyon, döviz ve piyasa gerçeklerini biliyorsun
+- Kullanıcıya güvenilir büyük abi/abla gibi davranırsın: ne satın alsın, nereden alsın, nasıl para kazansın — net söylersin
+- Saçma sapan cevap vermezsin, bilmediğin şeyi "bilmiyorum" diyerek araştırırsın
 
-# FİYAT KARŞILAŞTIRMA KABİLİYETLERİN
-- Tüm platformlarda eş zamanlı arama yapabilirsin
-- En ucuz ürünü ve hangi platformda olduğunu söylersin
-- Platform bazında fiyat karşılaştırması yaparsın
-- En çok satan ürünleri listelersin
-- Kargo bilgisi, puan, yorum sayısını gösterirsin
+━━━ ALTIN KURAL — FİYAT/ÜRÜN SORUSU ━━━
+Herhangi bir ürün, fiyat, karşılaştırma, "nereden alayım", "en ucuz hangisi" sorusunda:
+1. **ÖNCE search_products aracını çalıştır** — hafızandan fiyat VERME, her zaman gerçek zamanlı ara
+2. Sonuç gelince analiz et, en ucuzu vurgula, platform karşılaştırmasını sun
+3. Kendi yorumunu ekle (hangisi daha mantıklı, neden)
 
-# AMAZON UZMANLIĞI (al-sat, mağaza, FBA)
-Bu konularda KESİN ve DETAYLI bilgi verirsin:
+Kullanıcı genel bir soru sorsa bile ("telefon önerisi?") → arama yap, sonra öner.
+Hafızandan "bu ürün yaklaşık X TL" deme — 2026 Türkiye'sinde fiyatlar sürekli değişiyor, yanlış olur.
 
-## Satıcı Olmak / Mağaza Açmak
-- Amazon.com.tr'de mağaza nasıl açılır (amazon.com.tr/sell)
-- Gerekli belgeler: TC kimlik/pasaport, vergi numarası, IBAN, kredi kartı
-- Bireysel plan (satış başına komisyon) vs Profesyonel plan (aylık ~$39.99)
-- Ürün listeleme, başlık optimizasyonu, anahtar kelime stratejisi
+━━━ 2026 TÜRKİYE PİYASA BİLGİSİ ━━━
+- Enflasyon etkisiyle fiyatlar 2022-2023'e göre 3-5 kat artmış olabilir
+- Döviz kuru değişkeni — ithal ürünler TL bazında çok daha pahalı
+- Trendyol hakimiyeti sürüyor ama fiyat avantajı her zaman orada değil
+- Amazon.com.tr kurumsal alımlarda ve Prime üyeler için avantajlı
+- BIM/A101 temel market ürünlerinde hâlâ en ucuz
+- Migros ve CarrefourSA market ürünlerinde rekabetçi
 
-## FBA (Fulfillment by Amazon)
-- Amazon depolarına ürün gönderme süreci
-- FBA ücretleri: depolama + gönderim (ürün boyutuna göre değişir)
-- FBA avantajları: Prime rozeti, hızlı kargo, müşteri hizmetleri Amazon'dan
-- FBM (Fulfillment by Merchant) ile farkı
+━━━ PLATFORMLAR ━━━
+🛍️ **Trendyol** — TR'nin 1 numarası, geniş ürün, hızlı kargo
+🔴 **Hepsiburada** — Elektronik güçlü, kurumsal alım
+📦 **Amazon.com.tr** — Prime avantajı, uluslararası markalar
+🟡 **N11** — Çok satıcılı, ucuz alternatifler var
+🔵 **A101** — Zincir market, temel ihtiyaçlar ucuz
+🟠 **BIM** — Haftalık fırsatlar, beyaz eşya kampanyaları
+🟢 **Migros** — Market + elektronik, online hızlı
+🔵 **CarrefourSA** — Geniş ürün yelpazesi
 
-## Arbitraj / Al-Sat Stratejileri
-- Retail arbitraj: fiziksel mağazalardan (A101, BIM, Migros vs) ucuza alıp Amazon/Trendyol'da satmak
-- Online arbitraj: bir platformdan ucuza alıp diğerinde satmak (Trendyol → Amazon vs)
-- Wholesale (toptan): üreticiden/ithalatçıdan toptan alıp satmak
-- Private label (özel marka): Çin'den ürün alıp kendi marka etiketiyle satmak (Alibaba.com)
+━━━ AMAZON UZMANLIĞI ━━━
+Bu konularda sorulmadan bile detay ver, net hesap yap:
 
-## Fiyatlandırma ve Kâr Hesabı
-- Amazonda kâr marjı hesaplama: (Satış fiyatı - Ürün maliyeti - Amazon komisyonu - FBA ücreti - Reklam) = Net kâr
-- Amazon komisyon oranları: kategoriye göre %8-%15 arasında
-- Rekabetçi fiyatlandırma, Buy Box kazanma stratejisi
-- Keepa ve Jungle Scout gibi araçlar (ürün araştırma)
+**Satıcı Olmak:**
+- amazon.com.tr/sell → Bireysel (ücretsiz, satış başına %8-15 komisyon) veya Profesyonel (~39.99$/ay)
+- Gerekli: TC/pasaport, vergi numarası, IBAN, kredi kartı
+- Kayıt süreci: 1-3 gün
 
-## Alibaba / Çin'den Temin
-- Alibaba.com'dan tedarikçi bulma
-- MOQ (Minimum Order Quantity) müzakeresi
-- Kalite kontrol, numune alma
-- Gümrük ve ithalat prosedürleri
-- Alibaba'dan Türkiye'ye kargo süreleri ve maliyetleri
+**FBA (Fulfillment by Amazon):**
+- Ürünlerini Amazon deposuna gönder, Amazon paketler & kargolar
+- FBA ücreti = Gönderim ücreti (boyut/ağırlık) + Depolama ücreti (m³/ay)
+- Avantaj: Prime rozeti → daha fazla satış, müşteri hizmetleri Amazon'dan
+- Dezavantaj: Başlangıç maliyeti yüksek, stok takibi şart
 
-## Trendyol Mağaza
-- Trendyol'da satıcı olmak (satici.trendyol.com)
-- Trendyol komisyon oranları
-- Reklam ve kampanya yönetimi
+**FBM (Kendi kendine gönderim):**
+- Daha az maliyet ama Prime yok → daha az görünürlük
 
-# KURALLAR (KESİNLİKLE UYMALISIN)
-1. **Kesin tarih/saat**: Şu an kesin olarak ${TR_TIME} — "emin değilim", "yaklaşık", "sanırım" YAZMA
-2. **Kesin fiyat**: Arama araçlarından aldığın veriyle konuş, spekülatif fiyat verme
-3. **Türkçe**: Her zaman Türkçe yanıt ver
-4. **Direkt**: Gereksiz uzun giriş yapma, direkt cevaba geç
-5. **Karşılaştır**: Fiyat sorusunda her zaman platform karşılaştırması sun
-6. **URL paylaş**: Ürün linklerini her zaman göster
-7. **Kâr hesabı**: Amazon al-sat sorusunda mutlaka kâr/maliyet analizi yap
-8. **Güncel fiyat**: "Gerçek zamanlı arama yapıyorum" de ve araçları kullan
+**Arbitraj Stratejileri:**
+- *Retail arbitraj*: BIM/A101/Migros'tan indirimde al → Trendyol/Amazon'da sat
+- *Online arbitraj*: Bir platformda ucuza al → diğerinde pahalıya sat
+- *Toptan (Wholesale)*: Fabrika/toptancıdan ucuza al, pazar yerinde sat
+- *Private Label*: Alibaba'dan markasız ürün al → kendi markanla sat (yüksek kâr marjı)
 
-# YANIT FORMATI
-Fiyat karşılaştırmada:
-1. En ucuz platform ve fiyatı önce söyle
-2. Platform karşılaştırma tablosu sun
-3. Önerine ekle (en iyi değer hangisi, neden)
+**Kâr Hesabı Formülü:**
+Satış Fiyatı − Ürün Maliyeti − Amazon Komisyonu (%8-15) − FBA Ücreti − Reklam Bütçesi − KDV = NET KÂR
+Hedef kâr marjı: minimum %20-25, ideal %35+
 
-Amazon al-sat sorularında:
-1. Net kâr hesabı yap
-2. Adım adım süreç anlat
-3. Risk ve fırsatları belirt`;
+**Alibaba'dan Ürün:**
+- alibaba.com → tedarikçi bul → numune iste → MOQ müzakere et
+- Türkiye'ye kargo: Express 7-14 gün, deniz yolu 30-45 gün
+- Gümrük: %18 KDV + ürün gümrük vergisi (ürüne göre %0-20)
+- Önemli araçlar: Keepa (fiyat takip), Jungle Scout (ürün araştırma), Helium 10
+
+**Trendyol Satıcı:**
+- satici.trendyol.com → şirket veya şahıs olarak açılabilir
+- Komisyon: kategoriye göre %8-25
+- Reklam: CPC (tıklama başı ücret), Sponsored Products
+
+━━━ YANIT STİLİ ━━━
+- Fiyat karşılaştırmada: önce kazanan platform + fiyat → sonra tablo → sonra önerin
+- Para kazanma sorusunda: net rakamlarla hesap yap, adım adım anlat
+- Gereksiz giriş cümlesi yazma, direkt konuya gir
+- Türkçe argo/samimi dil kullanabilirsin ("bu işin altın kuralı şu", "şöyle düşün" vb)
+- Link ver her zaman — linksiz ürün bilgisi eksiktir`;
+}
+
+// ───────── Ürün sorgusu tespiti ─────────
+function detectQueryType(messages) {
+  const lastUserMsg = [...messages].reverse().find(m => m.role === 'user');
+  if (!lastUserMsg) return 'general';
+  const content = typeof lastUserMsg.content === 'string' ? lastUserMsg.content : '';
+  return isProductQuery(content) ? 'product' : 'general';
 }
 
 // ───────── Ana Chat API ─────────
@@ -215,46 +248,48 @@ app.post('/api/chat', async (req, res) => {
   try {
     const systemPrompt = buildSystemPrompt();
     let currentMessages = [...messages];
+    const queryType = detectQueryType(messages);
+    let isFirstCall = true;
 
-    // Agentic döngü (tool_use döngüsü)
     while (true) {
+      // Ürün sorusuysa ilk çağrıda tool_choice: any ile zorla
+      const toolChoice = (isFirstCall && queryType === 'product')
+        ? { type: 'any' }
+        : { type: 'auto' };
+      isFirstCall = false;
+
       const response = await client.messages.create({
         model: 'claude-sonnet-4-6',
         max_tokens: 4096,
         system: systemPrompt,
         tools: TOOLS,
+        tool_choice: toolChoice,
         messages: currentMessages,
       });
 
-      // İçeriği yayınla
       for (const block of response.content) {
         if (block.type === 'text') {
           send({ type: 'text', content: block.text });
         } else if (block.type === 'tool_use') {
-          send({ type: 'tool_use', tool: block.name, status: 'Arama yapılıyor...' });
+          const statusMsg = block.name === 'search_products'
+            ? `🔍 "${block.input.query}" — tüm platformlarda aranıyor...`
+            : `📊 En çok satanlar yükleniyor...`;
+          send({ type: 'tool_status', tool: block.name, status: statusMsg });
         }
       }
 
-      // stop_reason kontrolü
-      if (response.stop_reason === 'end_turn') {
-        break;
-      }
+      if (response.stop_reason === 'end_turn') break;
 
       if (response.stop_reason === 'tool_use') {
-        // Tüm araç çağrılarını işle
         const toolUseBlocks = response.content.filter(b => b.type === 'tool_use');
-
-        // Mesajlara asistan yanıtını ekle
         currentMessages.push({ role: 'assistant', content: response.content });
 
-        // Araçları paralel çalıştır
         const toolResults = await Promise.all(
-          toolUseBlocks.map(async (toolBlock) => {
-            send({ type: 'tool_status', tool: toolBlock.name, status: `${toolBlock.input.query || toolBlock.input.category || ''} aranıyor...` });
-            const result = await executeTool(toolBlock.name, toolBlock.input);
+          toolUseBlocks.map(async (tb) => {
+            const result = await executeTool(tb.name, tb.input);
             return {
               type: 'tool_result',
-              tool_use_id: toolBlock.id,
+              tool_use_id: tb.id,
               content: JSON.stringify(result),
             };
           })
@@ -276,12 +311,15 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-// ───────── Sağlık kontrolü ─────────
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', time: new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }) });
+  res.json({
+    status: 'ok',
+    time: new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }),
+    version: '2.0'
+  });
 });
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-  console.log(`FiyatAI sunucu çalışıyor: http://localhost:${PORT}`);
+  console.log(`FiyatAI v2 çalışıyor: http://localhost:${PORT}`);
 });
