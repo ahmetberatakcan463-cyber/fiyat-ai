@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
 const { searchAll, findCheapest, cheapestByPlatform, getBestSellers, formatProductList } = require('./scrapers/index');
+const { generateImage, generateVideo } = require('./generators/media');
 
 const app = express();
 app.use(express.json());
@@ -37,6 +38,48 @@ const TOOLS = [
         category: { type: 'string', description: 'Kategori (elektronik, giyim, kozmetik, oyuncak, ev, mutfak vb). Boşsa genel trend.' }
       },
       required: []
+    }
+  },
+  {
+    name: 'generate_image',
+    description: 'DALL-E / FLUX yapay zeka ile resim, görsel, ürün fotoğrafı, banner, logo tasarımı, illüstrasyon üretir. Kullanıcı "resim yap", "görsel oluştur", "fotoğraf üret", "tasarla" veya benzeri bir şey istediğinde kullan.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        prompt: {
+          type: 'string',
+          description: 'Üretilecek görselin detaylı açıklaması (İngilizce veya Türkçe olabilir, sen optimize et)'
+        },
+        style: {
+          type: 'string',
+          enum: ['realistic', 'product', 'marketing', 'illustration', 'logo', 'cinematic'],
+          description: 'Görsel stili — varsayılan: realistic'
+        },
+        aspect: {
+          type: 'string',
+          enum: ['square', 'landscape', 'portrait'],
+          description: 'Oran — square: 1:1 (ürün), landscape: 16:9 (banner), portrait: 9:16 (hikaye/reels)'
+        }
+      },
+      required: ['prompt']
+    }
+  },
+  {
+    name: 'generate_video',
+    description: 'Yapay zeka ile kısa video üretir. Ürün tanıtım videosu, reklam klibi, animasyon gibi içerikler için kullan. Kullanıcı "video yap", "klip oluştur", "animasyon", "tanıtım videosu" istediğinde kullan.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        prompt: {
+          type: 'string',
+          description: 'Video içeriğinin detaylı açıklaması'
+        },
+        duration: {
+          type: 'number',
+          description: 'Video süresi saniye (5-300 arası, yani 5 saniyeden 5 dakikaya kadar). Uzun süreler için birden fazla klip üretilir. Varsayılan: 5'
+        }
+      },
+      required: ['prompt']
     }
   }
 ];
@@ -107,10 +150,35 @@ async function executeTool(toolName, toolInput) {
       };
     }
 
+    if (toolName === 'generate_image') {
+      const { prompt, style = 'realistic', aspect = 'square' } = toolInput;
+      const dims = { square: [1024,1024], landscape: [1344,768], portrait: [768,1344] };
+      const [w, h] = dims[aspect] || dims.square;
+
+      const styleHints = {
+        product: 'professional product photography, white background, studio lighting, commercial quality',
+        marketing: 'eye-catching marketing visual, vibrant colors, professional design, advertising',
+        illustration: 'digital illustration, artistic, colorful, detailed artwork',
+        logo: 'minimal logo design, clean, vector style, professional brand identity',
+        cinematic: 'cinematic shot, dramatic lighting, movie quality, epic composition',
+        realistic: 'photorealistic, high detail, sharp focus, professional quality'
+      };
+
+      const finalPrompt = `${prompt}, ${styleHints[style] || styleHints.realistic}`;
+      const result = await generateImage(finalPrompt, { width: w, height: h });
+      return { ...result, style, aspect, type: 'image' };
+    }
+
+    if (toolName === 'generate_video') {
+      const { prompt, duration = 5 } = toolInput;
+      const result = await generateVideo(prompt, { duration: Math.min(Math.max(duration || 5, 3), 300) });
+      return { ...result, type: 'video' };
+    }
+
     return { success: false, message: 'Bilinmeyen araç' };
   } catch (err) {
     console.error(`[Tool Error] ${toolName}:`, err.message);
-    return { success: false, message: `Arama hatası: ${err.message}` };
+    return { success: false, message: `Hata: ${err.message}` };
   }
 }
 
@@ -149,6 +217,27 @@ Bu bilgiyi kesin olarak biliyorsun. "Bilmiyorum", "yaklaşık", "sanırım", "em
 - Eski kafadan değilsin — 2026'nın enflasyon, döviz ve piyasa gerçeklerini biliyorsun
 - Kullanıcıya güvenilir büyük abi/abla gibi davranırsın: ne satın alsın, nereden alsın, nasıl para kazansın — net söylersin
 - Saçma sapan cevap vermezsin, bilmediğin şeyi "bilmiyorum" diyerek araştırırsın
+
+━━━ RESİM & VİDEO ÜRETİMİ ━━━
+Yapay zeka görseli ve videosu üretebilirsin — FLUX ve video modeli entegre.
+
+**Ne zaman kullan:**
+- "Resim yap", "görsel oluştur", "fotoğraf çek", "tasarla" → generate_image
+- "Video yap", "klip oluştur", "animasyon", "tanıtım videosu" → generate_video
+
+**Ne üretebilirsin:**
+- 🖼️ Ürün fotoğrafı (beyaz fon, stüdyo kalitesi)
+- 🎨 Marketing banner / reklam görseli
+- 🏷️ Logo & marka tasarımı
+- 🎬 Ürün tanıtım videosu (5 saniyeden 5 dakikaya kadar — uzun videolar klip klip üretilir)
+- 📱 Sosyal medya içeriği (kare, hikaye, reels boyutu)
+- 🛒 Amazon/Trendyol listing görseli
+- 🌟 İllüstrasyon & yaratıcı içerik
+
+**Nasıl kullan:**
+- Prompt'u optimize et (İngilizce, detaylı, stil belirt)
+- Stil seç: product, marketing, illustration, logo, cinematic, realistic
+- Boyut seç: square (ürün listesi), landscape (banner), portrait (hikaye)
 
 ━━━ ALTIN KURAL — FİYAT/ÜRÜN SORUSU ━━━
 Herhangi bir ürün, fiyat, karşılaştırma, "nereden alayım", "en ucuz hangisi" sorusunda:
@@ -273,6 +362,10 @@ app.post('/api/chat', async (req, res) => {
         } else if (block.type === 'tool_use') {
           const statusMsg = block.name === 'search_products'
             ? `🔍 "${block.input.query}" — tüm platformlarda aranıyor...`
+            : block.name === 'generate_image'
+            ? `🎨 Görsel üretiliyor — FLUX AI çalışıyor... (15-30 sn)`
+            : block.name === 'generate_video'
+            ? `🎬 Video üretiliyor — süreye göre 30 sn ile birkaç dakika sürebilir...`
             : `📊 En çok satanlar yükleniyor...`;
           send({ type: 'tool_status', tool: block.name, status: statusMsg });
         }
@@ -287,6 +380,15 @@ app.post('/api/chat', async (req, res) => {
         const toolResults = await Promise.all(
           toolUseBlocks.map(async (tb) => {
             const result = await executeTool(tb.name, tb.input);
+
+            // Medya sonuçlarını direkt SSE ile gönder (AI metni beklemeden göster)
+            if (result.success && result.type === 'image' && result.url) {
+              send({ type: 'media', mediaType: 'image', url: result.url, label: tb.input.prompt });
+            }
+            if (result.success && result.type === 'video' && result.url) {
+              send({ type: 'media', mediaType: 'video', url: result.url, label: tb.input.prompt, allSegments: result.allSegments });
+            }
+
             return {
               type: 'tool_result',
               tool_use_id: tb.id,

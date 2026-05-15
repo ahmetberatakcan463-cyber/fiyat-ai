@@ -279,6 +279,64 @@
   .badge-win { background: var(--green); color: #001a0d; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 20px; vertical-align: middle; margin-left: 6px; }
   .badge-hot { background: var(--orange); color: #1a0800; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 20px; vertical-align: middle; margin-left: 6px; }
 
+  /* ── MEDYA KARTI ── */
+  .media-card {
+    margin-top: 12px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--surface2);
+    max-width: 520px;
+  }
+  .media-card img {
+    width: 100%;
+    display: block;
+    border-radius: 13px 13px 0 0;
+    cursor: pointer;
+    transition: opacity 0.2s;
+  }
+  .media-card img:hover { opacity: 0.9; }
+  .media-card video {
+    width: 100%;
+    display: block;
+    border-radius: 13px 13px 0 0;
+    background: #000;
+  }
+  .media-card-footer {
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .media-card-label { font-size: 0.75rem; color: var(--text2); }
+  .media-download {
+    font-size: 0.73rem;
+    background: var(--surface3);
+    border: 1px solid var(--border2);
+    color: var(--accent);
+    padding: 4px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.15s;
+  }
+  .media-download:hover { background: var(--accent); color: white; border-color: var(--accent); }
+
+  /* Lightbox */
+  #lightbox {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.92);
+    z-index: 999;
+    align-items: center;
+    justify-content: center;
+    cursor: zoom-out;
+    backdrop-filter: blur(8px);
+  }
+  #lightbox.active { display: flex; }
+  #lightbox img { max-width: 92vw; max-height: 92vh; border-radius: 12px; box-shadow: 0 0 60px rgba(0,0,0,0.8); }
+
   /* ── INPUT ── */
   #input-area {
     flex-shrink: 0;
@@ -390,6 +448,16 @@
         <h3>Alibaba → Türkiye</h3>
         <p>Tedarik, gümrük, kargo, al-sat stratejisi</p>
       </div>
+      <div class="wcard" onclick="sendSug('Bir kahve makinesi için ürün fotoğrafı çek, beyaz fon stüdyo kalitesi')">
+        <div class="wcard-icon">🎨</div>
+        <h3>Ürün Görseli Üret</h3>
+        <p>FLUX AI ile stüdyo kalitesi ürün fotoğrafı, listing görseli</p>
+      </div>
+      <div class="wcard" onclick="sendSug('Akıllı telefon için 5 saniyelik ürün tanıtım videosu yap')">
+        <div class="wcard-icon">🎬</div>
+        <h3>Tanıtım Videosu Yap</h3>
+        <p>AI video üretimi — ürün klibi, reklam, sosyal medya içeriği</p>
+      </div>
     </div>
   </div>
 </div>
@@ -403,6 +471,9 @@
   <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Çamaşır makinesi en ucuz fiyat karşılaştır">🫧 Çamaşır makinesi</button>
   <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Trendyol satıcı komisyon oranları 2026">🏷️ Trendyol komisyon</button>
   <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Alibaba'dan ürün alırken gümrük nasıl geçer">🛃 Gümrük rehberi</button>
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Bluetooth kulaklık için Amazon listing ürün fotoğrafı üret, beyaz fon">🎨 Ürün görseli</button>
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="Spor ayakkabı için Instagram reels tanıtım videosu yap 5 saniye">🎬 Ürün videosu</button>
+  <button class="sug-btn" onclick="sendSug(this.dataset.q)" data-q="E-ticaret mağazası için profesyonel logo tasarımı yap">🏷️ Logo tasarımı</button>
 </div>
 
 <div id="input-area">
@@ -579,6 +650,23 @@ async function sendMsg() {
             aiBub.innerHTML = md(aiText);
             scrollBot();
 
+          } else if (d.type === 'media') {
+            removeTyping(); removeToolStatus();
+            // Medya kartını mevcut AI baloncuğuna ya da yeni balona ekle
+            if (!aiBub) {
+              const wrap = document.createElement('div');
+              wrap.className = 'msg ai';
+              const av = document.createElement('div');
+              av.className = 'av ai'; av.textContent = '🤖';
+              aiBub = document.createElement('div');
+              aiBub.className = 'bubble';
+              wrap.appendChild(av); wrap.appendChild(aiBub);
+              chatEl.appendChild(wrap);
+            }
+            const card = renderMediaCard(d.url, d.mediaType, d.label || '', d.allSegments);
+            aiBub.appendChild(card);
+            scrollBot();
+
           } else if (d.type === 'done') {
             removeTyping(); removeToolStatus();
             if (aiText) history.push({ role: 'assistant', content: aiText });
@@ -598,6 +686,68 @@ async function sendMsg() {
   busy = false;
   sendBtn.disabled = false;
   inputEl.focus();
+}
+</script>
+<!-- Lightbox -->
+<div id="lightbox" onclick="this.classList.remove('active')">
+  <img id="lightbox-img" src="" alt=""/>
+</div>
+
+<script>
+// Medya kartı render
+function renderMediaCard(url, type, label, allSegments) {
+  const card = document.createElement('div');
+  card.className = 'media-card';
+
+  if (type === 'image') {
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = label;
+    img.loading = 'lazy';
+    img.onclick = () => {
+      document.getElementById('lightbox-img').src = url;
+      document.getElementById('lightbox').classList.add('active');
+    };
+    card.appendChild(img);
+  } else {
+    const vid = document.createElement('video');
+    vid.src = url;
+    vid.controls = true;
+    vid.autoplay = false;
+    vid.loop = false;
+    vid.style.maxHeight = '360px';
+    card.appendChild(vid);
+  }
+
+  const footer = document.createElement('div');
+  footer.className = 'media-card-footer';
+
+  const lbl = document.createElement('span');
+  lbl.className = 'media-card-label';
+  lbl.textContent = type === 'image' ? '🎨 AI Görseli — FLUX' : '🎬 AI Video';
+  footer.appendChild(lbl);
+
+  const dl = document.createElement('a');
+  dl.href = url;
+  dl.download = '';
+  dl.target = '_blank';
+  dl.className = 'media-download';
+  dl.textContent = '⬇ İndir';
+  footer.appendChild(dl);
+
+  card.appendChild(footer);
+
+  // Çoklu segment varsa hepsini göster
+  if (allSegments && allSegments.length > 1) {
+    allSegments.slice(1).forEach((segUrl, i) => {
+      const seg = document.createElement('div');
+      seg.style.cssText = 'border-top:1px solid var(--border);padding:8px 14px;font-size:0.75rem;color:var(--text2);display:flex;justify-content:space-between;align-items:center;';
+      seg.innerHTML = `<span>Klip ${i + 2}</span><a href="${segUrl}" target="_blank" class="media-download">⬇ İndir</a>`;
+      card.appendChild(seg);
+    });
+  }
+
+  return card;
 }
 </script>
 </body>
